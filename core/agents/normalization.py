@@ -71,7 +71,13 @@ class RunningMeanStd(nn.Module):
             if denorm:
                 return torch.clamp(values, -5.0, 5.0) * scale + mean.float()
             normalized = values / scale if self.norm_only else (values - mean.float()) / scale
-            return normalized if self.norm_only else torch.clamp(normalized, -5.0, 5.0)
+            if self.norm_only:
+                return normalized
+            bounded = normalized.clamp(-5.0, 5.0)
+            channels = getattr(self, "unclipped_channels", None)
+            if channels is not None:
+                bounded[..., channels] = normalized[..., channels]
+            return bounded
 
 
 class NormalizeObservation(nn.Module):

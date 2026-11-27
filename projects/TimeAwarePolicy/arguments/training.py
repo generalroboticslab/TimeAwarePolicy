@@ -125,6 +125,10 @@ def parse_args(argv=None):
     parser.add_argument('--fix_linvel', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--fix_limvel', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--fix_priv', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
+    parser.add_argument('--unclip_temporal', action='store_true')
+    parser.add_argument('--physical-countdown', '--r2_hide_time_ratio', dest='r2_hide_time_ratio', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
+    parser.add_argument('--threshold-rule', '--r2_threshold_rule', dest='r2_threshold_rule', choices=['constant', 'linear', 'quadratic'], default=None)
+    parser.add_argument('--reference_bank', type=str, default=None)
     parser.add_argument('--meta_rl', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--reset_critic', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--act_scale', type=float, default=1.)
@@ -272,6 +276,9 @@ def parse_args(argv=None):
     
     if args.stu_train:
         assert args.checkpoint is not None, "Student training should be fine-tuned from a teacher model"
+    if args.r2_hide_time_ratio:
+        args.time2end = True
+        args.time_ratio = False
     if args.time_ratio is None:
         args.time_ratio = bool(args.stu_train)
     if args.par_configs:

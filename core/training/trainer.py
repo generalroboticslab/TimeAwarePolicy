@@ -108,6 +108,8 @@ class PolicyTrainer(
             self.envs.pl_agent = pl_agent
             self.agent = get_meta_agent(self.envs, self.args, self.device)
         
+        if getattr(self.args, "unclip_temporal", False):
+            self.agent.enable_unclipped_temporal()
         self.agent.set_mode('train')
     
     

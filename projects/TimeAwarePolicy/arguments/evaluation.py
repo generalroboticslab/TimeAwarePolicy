@@ -18,6 +18,12 @@ def get_args(argv=None):
     parser.add_argument('--saving', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--checkpoint', type=str, required=True)
     parser.add_argument('--index_episode', type=str, default='last')
+    parser.add_argument(
+        '--eval-training-reset-tick', action='store_true',
+        help='Match steady-state training in simulation: advance physics once on a control interval '
+             'without a pending reset. With a pending reset, reset_idx supplies the tick. '
+             'The task clock retains its nominal rate.',
+    )
     parser.add_argument('--eval_result', type=lambda x: bool(strtobool(x)), default=True, nargs='?', const=True)
     parser.add_argument('--sim_device', type=str, default="cuda:0")
     parser.add_argument('--graphics_device_id', type=int, default=0, help='Graphics device ID used for rendering (Vulkan ordinal)')
@@ -57,6 +63,7 @@ def get_args(argv=None):
     parser.add_argument('--fixed_configs_eval', type=lambda x: bool(strtobool(x)), default=None, nargs='?', const=True)
     parser.add_argument('--global_configs_eval', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--update_configs', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
+    parser.add_argument("--reference_bank", help="Calibration JSON for fixed or nearest-neighbor reference lookup")
     parser.add_argument('--par_configs_eval', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument(
         '--knn_configs_eval',
@@ -205,8 +212,8 @@ def _process_args(args):
     
     args.__dict__.update(args_json)
     args.__dict__.update(restored_eval_args)
-    
-    # Handle argument relations
+    if args.reference_bank is None:
+        args.reference_bank = args_json.get("reference_bank") or args_json.get("r2_reference_bank")
     _validate_and_update_args(args, args_json)
     _build_evaluation_lists(args)
     _validate_constraints(args)
@@ -421,6 +428,8 @@ def _build_experiment_name(args):
     if args.eval_tag:
         eval_config += f'_{args.eval_tag}'
     
+    if args.eval_training_reset_tick:
+        eval_config += '_TrainResetTick'
     temp_filename = args.final_name + eval_config
     
     maximum_name_len = 250

@@ -117,3 +117,7 @@ ppo_evaluation.py
 # Manually Include
 # Keep bundled Isaac Gym native bindings and support libraries in Git.
 !isaacgym/python/isaacgym/_bindings/**
+
+# Local experiment runs and simulator build cache
+.torch_extensions/
+outputs/

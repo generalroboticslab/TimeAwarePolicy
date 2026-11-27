@@ -151,6 +151,8 @@ See [docs/training.md](docs/training.md#training-protocol) for
 candidate-selection details, the main stage-wise recipe, and solver-specific
 defaults.
 
+The [temporal experiments guide](docs/temporal_experiments.md) gives runnable training and evaluation protocols for the physical countdown, calibration and threshold ablations, continuous-action PCN, joint training, and shared-policy distillation.
+
 ## Evaluate and plot
 
 Strict evaluation reports task success and metrics conditioned on successful

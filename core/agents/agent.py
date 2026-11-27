@@ -45,6 +45,11 @@ class Agent(nn.Module):
         self.to(self.tensor_dtype)
 
 
+    def enable_unclipped_temporal(self):
+        assert self.args.sequence_len == 1 and self.args.norm_obs
+        self.obs_normalizer.running_mean_std.unclipped_channels = slice(-2, None)
+        self.state_normalizer.running_mean_std.unclipped_channels = slice(-4, -2)
+
     def init_preprocess_net(self, envs, args):
         if get_args_attr(args, 'use_fourier', False):
             self.fourier_encoding = FourierEncoding(1, args.fourier_hidden_size)

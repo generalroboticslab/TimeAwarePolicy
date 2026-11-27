@@ -67,6 +67,8 @@ class PolicyEvaluator(EvaluationMetricsMixin):
                 evaluate=True,
                 map_location=self.device,
             )
+            if getattr(self.args, "unclip_temporal", False):
+                self.agent.enable_unclipped_temporal()
             self.agent.deterministic = self.args.deterministic
     
     

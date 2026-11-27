@@ -417,7 +417,17 @@ class VecTask(Env):
 
     def get_state(self):
         """Returns the state buffer of the environment (the privileged observations for asymmetric training)."""
-        return torch.clamp(self.states_buf, -self.clip_obs, self.clip_obs).to(self.rl_device)
+        return self._deliver_observation(self.states_buf, self.state_slice, -4)
+
+    def _deliver_observation(self, values, fields, clock_start):
+        bounded = values.clamp(-self.clip_obs, self.clip_obs)
+        if self.cfg.get("unclip_temporal", False):
+            start = values.shape[-1] + clock_start
+            if fields:
+                assert fields["time_ratio"] == slice(start, start + 1)
+                assert fields["time_to_end"] == slice(start + 1, start + 2)
+            bounded[..., start:start + 2] = values[..., start:start + 2]
+        return bounded.to(self.rl_device)
     
 
     @abc.abstractmethod
@@ -448,7 +458,14 @@ class VecTask(Env):
                 completed = self.paired_record_initialized[env_ids]
                 self.paired_terminal_recorded[env_ids] |= completed
             self.reset_idx(env_ids)
-        
+        elif (len(env_ids) == 0 and not self.training and self.eval_training_reset_tick
+              and not self.cfg.get("real_robot", False)):
+            # Match the refresh tick supplied by reset_idx in a steady-state training batch.
+            # Keep the current action and task clock. No episode is reset here.
+            self.gym.simulate(self.sim)
+            if self.device == "cpu":
+                self.gym.fetch_results(self.sim, True)
+
         # Refresh states usually should be after recording the previous states and before resetting the envs (setter function)! 
         # However, we include an extra simulate step in reset to make sure the states are updated.
         self._refresh()
@@ -1095,6 +1112,7 @@ class VecTask(Env):
         self.use_beta = self.cfg.get("beta", False)
         self.act_scale = self.cfg.get("act_scale", 1.)
         self.training = not self.cfg.get("eval_result", False)
+        self.eval_training_reset_tick = self.cfg.get("eval_training_reset_tick", False)
         self.add_obs_noise = (self.training and self.cfg.get("add_obs_noise", False)) or self.cfg.get("apply_noise_eval", False)
         self.add_act_noise = (self.training and self.cfg.get("add_act_noise", False)) or self.cfg.get("apply_noise_eval", False)
   
@@ -1426,6 +1444,7 @@ class VecTask(Env):
             else:
                 json_file = os.path.join(self.cfg["eval_res_dir"], self.cfg["task_name"], self.cfg["checkpoint"]+f"_EVAL_{self.cfg['index_episode']}", "trajectories", "init_configs.json")
             
+            json_file = self.cfg.get("reference_bank") or json_file
             assert os.path.exists(json_file), f"Initial configuration file not found: {json_file}"
             with open(json_file, "r") as f:
                 self.env_configs = json.load(f)
@@ -1532,6 +1551,9 @@ class VecTask(Env):
         ).indices
         init_t2e = self.env_configs["time_used"][neighbor_indices].mean(dim=1)
         init_limvel = self.env_configs["max_linvel"][neighbor_indices].mean(dim=1)
+        if self.cfg.get("capture_reference", False):
+            from projects.TimeAwarePolicy.experiments.instrumentation import capture_reference
+            init_t2e = capture_reference(self, env_ids, task_config, init_t2e, neighbor_indices)
         # Match the fixed-configuration path in ``_reset_timeaware_states``:
         # a requested real-time goal defines the average temporal-control
         # ratio from the freshly estimated T_min.  The task reset samples the
@@ -1604,6 +1626,8 @@ class VecTask(Env):
             maskout_names = self.maskout_names_full.copy()
         if not self.cfg.get("time2end", False):
             maskout_names += ["time_ratio", "time_to_end"]
+        if self.cfg.get("r2_hide_time_ratio", False):
+            maskout_names += ["time_ratio"]
         if self.cfg.get("fix_linvel", False):
             maskout_names += ["sce_linvel"]
         if self.cfg.get("fix_limvel", False):
@@ -1736,6 +1760,8 @@ class VecTask(Env):
         if self.cfg.get("time_ratio", False):
             step_dt = self.ctrl_dt * self.time_ratio_buf
             self.time_to_end[running_env_index] -= step_dt[running_env_index]
+        elif self.cfg.get("r2_hide_time_ratio", False):
+            self.time_to_end[running_env_index] -= self.ctrl_dt
         else:
             step_dt = self.ctrl_dt
             self.time_to_end[running_env_index] = self.time_to_end[running_env_index] * (self.prev_time_ratio_buf[running_env_index] / self.time_ratio_buf[running_env_index]) - step_dt
@@ -1786,6 +1812,9 @@ class VecTask(Env):
         # Attribute the just-observed transition to the ratio and stage that
         # generated its action.  Only then advance the controller schedule for
         # the next observation/action.
+        if self.use_staged_ctrl:
+            self.transition_threshold = self.linvel_max_gt.clone()
+            self.transition_stable = self.speed_describe_tensor[self.all_env_ids, self.cur_stage] == 0
         self._update_time_to_end(running_env_index)
         self._update_scene_instability(real=real)
         self._update_manipulation_time(running_env_index)
@@ -1998,8 +2027,8 @@ class VecTask(Env):
     
     def update_observations_dict(self):
         # Fixed observation is similar to observation but some time-related value are fixed
-        self.obs_dict["states"] = torch.clamp(self.states_buf, -self.clip_obs, self.clip_obs).to(self.rl_device)
-        self.obs_dict["obs"] = torch.clamp(self.obs_buf, -self.clip_obs, self.clip_obs).to(self.rl_device)
+        self.obs_dict["states"] = self.get_state()
+        self.obs_dict["obs"] = self._deliver_observation(self.obs_buf, self.obs_slice, -2)
         if self.cfg.get("stu_train", False):
             self.obs_dict["fixed_state"] = torch.clamp(self.fixed_state_buf, -self.clip_obs, self.clip_obs).to(self.rl_device)
             self.obs_dict["fixed_obs"] = torch.clamp(self.fixed_obs_buf, -self.clip_obs, self.clip_obs).to(self.rl_device)
@@ -2008,6 +2037,12 @@ class VecTask(Env):
     def compute_reward(self, actions):
         rewards, reset_buf, success_buf = self.compute_task_reward()
         rewards, reward_records = self.apply_timeaware_rewards(rewards, reset_buf, success_buf)
+        if self.cfg.get("joint_reference") and self.training:
+            ids = ((success_buf > 0) & (self.time_ratio_buf == 1.)).nonzero(as_tuple=True)[0]
+            if len(ids):
+                self.online_reference.update(self.time_cur_buf[ids].detach().cpu().numpy(),
+                                             self.max_linvel_buf[ids].flatten().detach().cpu().numpy())
+
         self.rew_buf[:], self.reset_buf[:], self.success_buf[:] = rewards, reset_buf, success_buf
 
         # Update episodes count
@@ -2087,7 +2122,8 @@ class VecTask(Env):
             focus_linvel_norm = self.states["sce_linvel"].flatten()
             focus_linacc_norm = self.states["sce_linacc"].flatten()
             if cfg.get("vel_match", False): # change scene_linvel_sum to scene_linvel_sum
-                scene_linvel_sum = torch.clamp(focus_linvel_norm-self.linvel_max_gt, min=0.)
+                limit = self.transition_threshold if self.use_staged_ctrl else self.linvel_max_gt
+                scene_linvel_sum = torch.clamp(focus_linvel_norm - limit, min=0.)
             else:
                 scene_linvel_sum = focus_linvel_norm
             scene_linvel_sum = torch.clamp(scene_linvel_sum, max=self.MAX_VEL_NORM)
@@ -2098,7 +2134,7 @@ class VecTask(Env):
 
             # Stage control we only record the stabe stage
             recording_env_ids = self.all_env_ids if not self.use_staged_ctrl else \
-                torch.where(self.speed_describe_tensor[self.all_env_ids, self.cur_stage] == 0)[0]
+                torch.where(self.transition_stable)[0]
             accm_instability[recording_env_ids] += focus_linvel_norm[recording_env_ids]
             accm_instability_reward = -accm_instability
             if not self.cfg.get("use_cost", False):
@@ -2175,6 +2211,8 @@ class VecTask(Env):
         for name in self.maskout_names:
             if name in buf_slice:
                 buf[:, buf_slice[name]] = 1.
+        if self.cfg.get("joint_reference") and "time_to_end" in buf_slice:
+            buf[:, buf_slice["time_to_end"]] /= self.cfg["joint_clock_scale"]
         return buf
     
 
@@ -2203,6 +2241,9 @@ class VecTask(Env):
 
     def update_time_ratio_buf(self, new_time_ratio, env_ids=None):
         env_ids = env_ids if env_ids is not None else self.all_env_ids
+        if self.cfg.get("r2_hide_time_ratio", False):
+            # Rescale the physical countdown before the next observation.
+            self.time_to_end[env_ids] *= self.time_ratio_buf[env_ids] / new_time_ratio
         self.prev_time_ratio_buf[env_ids] = self.time_ratio_buf[env_ids].clone()
         self.time_ratio_buf[env_ids] = new_time_ratio
     
@@ -2210,7 +2251,10 @@ class VecTask(Env):
     def update_linvel_gt(self, env_ids=None):
         env_ids = env_ids if env_ids is not None else self.all_env_ids
         scevelSchedule = self.cfg.get("scevelSchedule", 1.0)
-        if self.cfg.get("exp_scheduler", False):
+        if self.cfg.get("r2_threshold_rule") is not None:
+            exponent = {"constant": 0, "linear": 1, "quadratic": 2}[self.cfg["r2_threshold_rule"]]
+            linvel_scaler = self.time_ratio_buf[env_ids] ** exponent
+        elif self.cfg.get("exp_scheduler", False):
             # Exponential scheduler
             linvel_scaler = self.time_ratio_buf[env_ids] ** scevelSchedule
         else:
@@ -3089,6 +3133,19 @@ class VecTask(Env):
     
     
     def _reset_timeaware_states(self, new_cfg_env_ids, config_index):
+        if self.cfg.get("joint_reference") and self.training:
+            from projects.TimeAwarePolicy.experiments.protocol import OnlineReference
+            if not hasattr(self, "online_reference"):
+                self.online_reference = OnlineReference(self.max_eps_time)
+            ids = new_cfg_env_ids
+            ratios = 0.2 + 0.8 * torch.rand(len(ids), device=self.device)
+            endpoints = torch.rand_like(ratios)
+            ratios[endpoints < 0.1] = 1.
+            ratios[(endpoints >= 0.1) & (endpoints < 0.2)] = 0.2
+            self.time_ratio_buf[ids] = ratios
+            self._init_t2ebuf_linvelbuf(torch.full_like(ratios, self.online_reference.time),
+                                        torch.full_like(ratios, self.online_reference.motion), ids)
+            return
         # Reset speed ratio first
         if self.goal_speed is not None:
             self.time_ratio_buf[new_cfg_env_ids] = self.goal_speed
@@ -3096,9 +3153,10 @@ class VecTask(Env):
             self.time_ratio_buf[new_cfg_env_ids] = torch_rand_float(*self.obs_range["time_ratio"], (1, len(new_cfg_env_ids)), device=self.device)
         elif self.ratio_range is not None:
             probs = torch.rand(len(new_cfg_env_ids), device=self.device)
-            slowset_env_ids = new_cfg_env_ids[probs <= 0.]
-            fastest_env_ids = new_cfg_env_ids[probs >= 1.]
-            between_env_ids = new_cfg_env_ids[(probs > 0.) & (probs < 1.)]
+            slow, fast = (.15, .85) if self.cfg.get("distill_endpoint_sampling") else (0., 1.)
+            slowset_env_ids = new_cfg_env_ids[probs <= slow]
+            fastest_env_ids = new_cfg_env_ids[probs >= fast]
+            between_env_ids = new_cfg_env_ids[(probs > slow) & (probs < fast)]
             self.time_ratio_buf[slowset_env_ids] = self.ratio_range[0]
             self.time_ratio_buf[fastest_env_ids] = self.ratio_range[1]
             if len(between_env_ids) > 0:
