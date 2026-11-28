@@ -275,10 +275,7 @@ protocol, calibration layout, dry-run procedure, and recording options.
 ## License
 
 The repository is released under
-[CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND-4.0.md). Duke University has filed
-patent rights associated with this work. For additional rights, contact
-Duke's Office for Translation and Commercialization and reference
-OTC DU9041PROV.
+[CC BY-NC-ND 4.0](LICENSE-CC-BY-NC-ND-4.0.md).
 
 NVIDIA Isaac Gym Preview 4 is proprietary software. Its original license is
 retained verbatim at
