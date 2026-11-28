@@ -78,7 +78,7 @@ Use the up/down arrow keys to increase/decrease the time ratio by 0.1.
 
 <img src="web_assets/KeyboardCtrl.gif" width="800" alt="Keyboard control demo">
 
-## Train
+## Training
 
 Training has four executable stages:
 
@@ -90,15 +90,20 @@ Training has four executable stages:
 See [docs/training.md](docs/training.md#training-protocol) for copy-paste
 commands and the task-specific horizons.
 
-## Validation experiments
+## Evaluation
 
-The following optional studies are separate from the four-stage training
-procedure used to produce a time-aware policy. Task-specific settings remain
-in the saved run configurations and
-[training guide](docs/training.md#training-protocol).
-Set the shell variables shown in each command before running it.
+Strict evaluation reports task success and metrics conditioned on successful
+episodes. See the [evaluation commands and metric definitions](docs/evaluation.md).
 
-### Initializer-quality sensitivity
+For the bundled policies and the settings used in evaluation, see the
+[checkpoint inventory](docs/checkpoints.md) and [reproducibility guide](docs/reproducibility.md).
+
+### Validation experiments
+
+The optional studies below use task-specific settings from the saved run
+configurations. Set the shell variables shown in each command before running it.
+
+#### Initializer-quality sensitivity
 
 Train one common initial policy per task, strictly evaluate its saved
 candidates, and collect the selected Q40/Q60/Q80/Q95 checkpoints in one
@@ -133,7 +138,7 @@ bash exec/TimeAwarePolicy/train/time_optimal.sh \
   --seed "$SEED"
 ~~~
 
-### CMDP solver comparison
+#### CMDP solver comparison
 
 Assume the temporal-input student, its fixed 1,000-configuration calibration
 set, and the N-P3O validation baseline have already been produced. Hold those
@@ -147,27 +152,17 @@ bash exec/TimeAwarePolicy/train/time_aware.sh \
   --cmdp_method "$METHOD" --seed "$SEED"
 ~~~
 
-See [docs/training.md](docs/training.md#training-protocol) for
-candidate-selection details, the main stage-wise recipe, and solver-specific
-defaults.
+#### Temporal policy comparisons
 
 The [temporal experiments guide](docs/temporal_experiments.md) gives runnable training and evaluation protocols for the physical countdown, calibration and threshold ablations, continuous-action PCN, joint training, and shared-policy distillation.
 
-## Evaluate and plot
+## Results and plotting
 
-Strict evaluation reports task success and metrics conditioned on successful
-episodes. Detailed evaluation protocols are documented separately.
-
-See:
-
-- [docs/evaluation.md](docs/evaluation.md) for strict evaluation commands and
-  metric definitions;
-- [docs/checkpoints.md](docs/checkpoints.md) for included artifacts and their
-  provenance;
-- [docs/reproducibility.md](docs/reproducibility.md) for determinism,
-  randomization, and artifact-integrity notes; and
-- [docs/results.md](docs/results.md) for versioned result profiles, preflight,
-  and available evaluation figures.
+Training writes to `train_res/TASK_NAME` and evaluation writes to
+`eval_res/TASK_NAME` unless the corresponding directory option is overridden.
+Versioned paper-result inputs live in `projects/TimeAwarePolicy/paper/configs/`.
+For instructions to verify the inputs and generate paper figures, see the
+[results guide](docs/results.md).
 
 Generate individual, seed-aggregate, and overview curves from a campaign
 status/log snapshot with:
@@ -176,13 +171,6 @@ status/log snapshot with:
 bash exec/TimeAwarePolicy/plot/run.sh training-curves \
   --campaign-dir /path/to/campaign
 ~~~
-
-Project evaluation protocols and paper figures live under
-`projects/TimeAwarePolicy/`. Versioned paper-result inputs are under
-`projects/TimeAwarePolicy/paper/configs/`.
-
-Training writes to train_res/TASK_NAME and evaluation writes to
-eval_res/TASK_NAME unless the corresponding directory option is overridden.
 
 ## Tests
 
@@ -221,6 +209,7 @@ bash tests/release/smoke.sh \
 │       ├── plot.py
 │       ├── initializer_quality/
 │       ├── evaluation/
+│       ├── experiments/     # Temporal policy comparisons and calibration
 │       └── paper/
 │           ├── configs/
 │           └── figures/
