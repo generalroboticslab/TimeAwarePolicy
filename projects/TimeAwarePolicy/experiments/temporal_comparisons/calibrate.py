@@ -1,9 +1,9 @@
-"""Run the original calibration protocol with unambiguous compute accounting."""
+"""Measure calibration run time, rollout counts, and simulation steps."""
 from __future__ import annotations
 import json
 from pathlib import Path
 import time
-from projects.TimeAwarePolicy.eval import TimeAwarePolicyEvaluator
+from projects.TimeAwarePolicy.evaluation.policy_evaluator import TimeAwarePolicyEvaluator
 from projects.TimeAwarePolicy.arguments.evaluation import get_args
 
 
@@ -35,7 +35,7 @@ class MeasuredCalibration(TimeAwarePolicyEvaluator):
             'control_environment_interactions':int(env.control_steps)*int(env.num_envs),
             'physics_environment_steps':int(env.control_steps)*int(env.num_envs)*int(env.num_inter_steps)*int(env.control_freq_inv),
             'parallel_environments':int(env.num_envs),
-            'notes':'Completed-attempt counters include failures and partial-progress successes; simulation-step totals also include unfinished parallel trajectories. Legacy CSV success averages may contain a bounded buffer; this direct ledger is the cost-accounting source.'
+            'notes': 'Rollout counts include all completed attempts. Step counts include unfinished rollouts.'
         }
         path=Path(self.args.trajectory_dir)/'calibration_measurements.json'
         path.write_text(json.dumps(payload,indent=2)+'\n')

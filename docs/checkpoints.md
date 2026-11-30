@@ -14,27 +14,18 @@ snapshots plus matching reward normalizers. The time-aware folders contain
 last, best-success, and best-score snapshots. Use index_episode best_rew for
 the public demos.
 
-The machine-readable source of truth is
-`projects/TimeAwarePolicy/paper/configs/bundled_files.json`. It gives the exact directory,
-selected checkpoint, calibration set, SHA-256 checksum, and expected set size
-for every task. Verify all 24 required files with:
+The [checkpoint manifest](../projects/TimeAwarePolicy/paper/configs/bundled_files.json)
+lists each task's policy and calibration files, checksums, and calibration set size.
+Verify the 24 files with:
 
 ~~~bash
 bash tests/release/check.sh
 ~~~
 
-These are historical paper artifacts. Their config.json files are the source
-of truth for how each checkpoint was produced, including critic reset,
-punctuality scale, and student clock behavior. The evaluator restores their
-recorded architecture/controller settings before applying explicit evaluation
-overrides.
-
-The bundled initializer folders are the maintained public starting-policy
-artifacts. Historical time-aware `config.json` files may name an earlier
-temporal-student/evaluation producer used in the original run; those archived
-producer checkpoints are not silently reconstructed or relabeled. The fixed
-calibration sets required by the public time-aware demos are included and
-verified separately by the artifact manifest.
+Each checkpoint's `config.json` records its training settings, including any
+parent checkpoint. The evaluator restores the saved architecture and controller
+settings, then applies command-line overrides. For new training runs, start
+from the initializer listed for the task.
 
 Do not overwrite included folders. New runs receive timestamped names and
 should be stored in a separate result root when comparing implementations.

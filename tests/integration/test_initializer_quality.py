@@ -1,22 +1,8 @@
-import importlib.util
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 from core.training.checkpointing import CheckpointingMixin
-
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT_PATH = (
-    REPOSITORY_ROOT
-    / "projects"
-    / "TimeAwarePolicy"
-    / "initializer_quality"
-    / "select_checkpoints.py"
-)
-SPEC = importlib.util.spec_from_file_location("quality_calibration", SCRIPT_PATH)
-QUALITY_CALIBRATION = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(QUALITY_CALIBRATION)
+from projects.TimeAwarePolicy.experiments.initializer_quality import select_checkpoints
 
 
 class RecordingAgent:
@@ -75,12 +61,12 @@ def test_distinct_assignment_uses_measured_held_out_success():
         {"name": "d", "success_rate": 0.94},
         {"name": "e", "success_rate": 0.97},
     ]
-    selected = QUALITY_CALIBRATION.assign_distinct(evaluations, [0.4, 0.6, 0.8, 0.95])
+    selected = select_checkpoints.assign_distinct(evaluations, [0.4, 0.6, 0.8, 0.95])
     assert [item["name"] for item in selected] == ["a", "b", "c", "d"]
 
 
 def test_evaluation_output_matches_evaluator_name_limit(tmp_path):
-    output = QUALITY_CALIBRATION.evaluation_output(
+    output = select_checkpoints.evaluation_output(
         tmp_path, "Task", {"final_name": "x" * 249}, "candidate_u00010"
     )
     assert len(output.name) == 250
@@ -105,7 +91,7 @@ def test_discovery_rejects_missing_candidate_pair(tmp_path):
     (producer / "checkpoints" / "eps_candidate_u00010").touch()
 
     try:
-        QUALITY_CALIBRATION.discover_candidates(producer)
+        select_checkpoints.discover_candidates(producer)
     except FileNotFoundError as error:
         assert "reward normalizer" in str(error)
     else:
@@ -138,7 +124,7 @@ def test_sealed_bank_records_actual_success_and_distinct_sources(tmp_path):
 
     protocol = {"num_envs": 2000, "seed": 123456}
     bank = tmp_path / "bank"
-    QUALITY_CALIBRATION.seal_quality_bank(
+    select_checkpoints.seal_quality_bank(
         producer, bank, evaluations, [0.4, 0.6, 0.8, 0.95], protocol
     )
     metadata = json.loads((bank / "trajectories" / "meta_data.json").read_text())

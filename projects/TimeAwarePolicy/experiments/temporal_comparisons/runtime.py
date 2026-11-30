@@ -10,7 +10,7 @@ from envs import isaacgymenvs
 
 from projects.TimeAwarePolicy.arguments.training import parse_args
 
-REPO = Path(__file__).resolve().parents[3]
+REPO = Path(__file__).resolve().parents[4]
 BUNDLE = json.loads((REPO / "projects/TimeAwarePolicy/paper/configs/bundled_files.json").read_text())["tasks"]
 TASKS = tuple(BUNDLE)
 TRAIN_HORIZON = {"cube": 2000, "gmpour": 1600, "cabinet": 3600}

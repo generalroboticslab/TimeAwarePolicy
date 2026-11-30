@@ -44,7 +44,7 @@ def test_nonstudent_training_keeps_time_ratio_disabled(monkeypatch):
     assert not hasattr(args, "cabinet_contact_force_limit_n")
 
 
-def test_public_ppo_defaults_match_manuscript_table(monkeypatch):
+def test_default_ppo_training_settings(monkeypatch):
     args = parse_training_args(monkeypatch)
 
     assert args.num_updates == 2500
@@ -146,7 +146,7 @@ def test_explicit_updates_override_transition_budget(monkeypatch):
     assert args.total_timesteps == 7 * args.num_envs * args.num_steps
 
 
-def test_public_cmdp_settings_match_manuscript_overrides(monkeypatch):
+def test_cmdp_training_overrides(monkeypatch):
     args = parse_training_args(
         monkeypatch,
         "--use_cost",

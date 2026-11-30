@@ -97,7 +97,6 @@ class ObjPoseEstimator:
         if self.last_corners is not None and self.last_ids is not None:
             # Draw a square around the markers and its id number
             cv2.aruco.drawDetectedMarkers(img, self.last_corners, self.last_ids, borderColor=self.marker_color)
-            # Draw the axes of the markers; tvec also uses self.marker_size as a scale, if we scale tvec and axes len together, it will not have any effect.
             for i, marker_id in enumerate(self.last_ids):
                 rvec, tvec = self.last_poses[i]
                 cv2.drawFrameAxes(img, self.cam_matrix, self.dist_coeffs, rvec, tvec, self.axes_length, thickness=2)
@@ -149,13 +148,13 @@ class CubePoseEstimator(ObjPoseEstimator):
         # Misc parameters for smoothness
         self.trans_thresh = 0.025
         self.rot_thresh = np.deg2rad(15)
-        self.trans_alpha = 0.8 # Warning: reduce alpha will make the pose smoother, but will introduce observation lag and policy confusing.
+        self.trans_alpha = 0.8  # Lower values smooth the pose estimate and increase lag.
         self.rot_alpha = 0.1
-        # There is a default offset that can not mitigate by camera calibration, so we need to adjust it manually.
-        # Watchout the z value. If it is lower (offset; e.g. -0.005m) the arm will think the cube does not get lift and regrasp.
+        # A low cube-height estimate can trigger a second grasp after lift.
         self.panda2cube_residual_pos = np.array([-0.02, 0., 0.015])
         self.panda2target_residual_pos = np.array([-0.025, -0.02, 0.0])
-        self.panda2cube_min = [None, None, cube_size / 2 - 0.013] # medal base is 0.013m
+        # The support base is 13 mm high.
+        self.panda2cube_min = [None, None, cube_size / 2 - 0.013]
         self.panda2target_min = [None, None, target_size / 2 - 0.013]
         
         self.warmup_update()
@@ -180,7 +179,8 @@ class CubePoseEstimator(ObjPoseEstimator):
                 rvec, tvec = rvec.flatten(), tvec.flatten()
                 Cam2QrCode = (axisangle2quat(rvec), tvec)
 
-                if id in info["QrCodes2Obj"] and len(info["Cam2Obj_cur"])==0: # We only use one face for now
+                # Use the first recognized marker for this object in each frame.
+                if id in info["QrCodes2Obj"] and len(info["Cam2Obj_cur"])==0:
                     QrCode2Obj = info["QrCodes2Obj"][id]
                     Cam2Obj = tf_combine(*Cam2QrCode, *QrCode2Obj)
                     if len(info["Cam2Obj_buf"]) > 0:
@@ -197,7 +197,7 @@ class CubePoseEstimator(ObjPoseEstimator):
                         Panda2Obj_quat, Panda2Obj_pos = tf_combine(*self.Panda2Cam, *Cam2Obj_filtered)
                         # Adjust position manually to mitigate the offset
                         Panda2Obj_pos = Panda2Obj_pos + residual_pos
-                        # Apply min limit if specified (e.g. keep above the table; necessary! TODO: clip upper limit as well)
+                        # Apply the configured lower position bounds in the robot frame.
                         for i in range(len(Panda2Obj_pos)): 
                             Panda2Obj_pos[i] = max(Panda2Obj_pos[i], pos_min[i]) if pos_min[i] is not None else Panda2Obj_pos[i] 
                         Panda2Obj = (Panda2Obj_quat, Panda2Obj_pos)
@@ -307,13 +307,12 @@ class CupPoseEstimator(CubePoseEstimator):
         # Misc parameters for smoothness
         self.trans_thresh = 0.025
         self.rot_thresh = np.deg2rad(15)
-        self.trans_alpha = 0.8 # Warning: reduce alpha will make the pose smoother, but will introduce observation lag and policy confusing.
+        self.trans_alpha = 0.8  # Lower values smooth the pose estimate and increase lag.
         self.rot_alpha = 0.1
-        # There is a default offset that can not mitigate by camera calibration, so we need to adjust it manually.
-        # Watchout the z value. If it is lower (offset; e.g. -0.005m) the arm will think the cube does not get lift and regrasp.
+        # Task-specific translation offsets after camera calibration.
         self.panda2cube_residual_pos = np.array([0., 0., 0.])
         self.panda2target_residual_pos = np.array([0., 0., 0.0])
-        self.panda2cube_min = [None, None, 0.] # medal base is 0.013m
+        self.panda2cube_min = [None, None, 0.]
         self.panda2target_min = [None, None, -0.013]
 
         # Default target pose
@@ -357,13 +356,12 @@ class DrawerHandlePoseEstimator(CubePoseEstimator):
         # Misc parameters for smoothness
         self.trans_thresh = 0.025
         self.rot_thresh = np.deg2rad(15)
-        self.trans_alpha = 0.1 # Warning: reduce alpha will make the pose smoother, but will introduce observation lag and policy confusing.
+        self.trans_alpha = 0.1  # Lower values smooth the pose estimate and increase lag.
         self.rot_alpha = 0.1
-        # There is a default offset that can not mitigate by camera calibration, so we need to adjust it manually.
-        # Watchout the z value. If it is lower (offset; e.g. -0.005m) the arm will think the cube does not get lift and regrasp.
+        # Task-specific translation offsets after camera calibration.
         self.panda2cube_residual_pos = np.array([0., 0., 0.])
         self.panda2target_residual_pos = np.array([0., 0., 0.])
-        self.panda2cube_min = [None, None, 0.] # medal base is 0.013m
+        self.panda2cube_min = [None, None, 0.]
         self.panda2target_min = [None, None, 0.57-0.013]
 
         # Default target pose
@@ -374,8 +372,6 @@ class DrawerHandlePoseEstimator(CubePoseEstimator):
 
 
 if __name__=="__main__":
-    # TODO: save initial sequence of object estimations at the beginning to make sure the pose is stable
-    
     # Initialize with cube parameters (size should match actual cube)
     # tracker = CubePoseEstimator(
     #     marker_size=0.0415,  # Physical size of AR markers

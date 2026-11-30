@@ -211,7 +211,6 @@ class CameraRecorder:
                     self.record_audio = False
                     self.audio_recorder = None
             
-            # Method 1: Direct OpenCV recording (limited compression control)
             if not self._check_ffmpeg_available():
                 print("FFmpeg not found. Using OpenCV recording with limited compression.")
                 # Use H.264 codec with OpenCV
@@ -220,12 +219,11 @@ class CameraRecorder:
                                                     self.actual_fps, (self.actual_width, self.actual_height))
                 
             else:
-                # Method 2: Use temporary file and compress with FFmpeg
                 print("Using FFmpeg for advanced compression")
                 self.temp_filename = f"temp_{datetime.now().strftime('%Y%m%d_%H%M%S')}.avi"
                 
-                # Record to temporary file with lossless/high-quality codec
-                fourcc = cv2.VideoWriter_fourcc(*'MJPG')  # High quality temporary
+                # Record intermediate frames as Motion JPEG for FFmpeg.
+                fourcc = cv2.VideoWriter_fourcc(*'MJPG')
                 self.video_writer = cv2.VideoWriter(self.temp_filename, fourcc, 
                                                     self.actual_fps, (self.actual_width, self.actual_height))
             
@@ -256,7 +254,7 @@ class CameraRecorder:
             return False
     
     def _compress_video_with_ffmpeg(self):
-        """Compress the temporary video file using FFmpeg with iPhone-like settings."""
+        """Encode the recording as H.264 and merge audio when present."""
         if not self.temp_filename or not os.path.exists(self.temp_filename):
             print("No temporary file to compress")
             return
@@ -617,13 +615,12 @@ if __name__ == "__main__":
     # Use the camera
     recorder = CameraRecorder(camera_index=6)
     
-    # Start displaying and recording with iPhone-like compression
     recorder.start(
         show_video=True, 
         record_video=False,
         output_format='mov',
         enable_noise_reduction=False,
-        bitrate='6M',  # 4 Mbps like iPhone (adjust between 2M-8M)
+        bitrate='6M',
         quality=23,     # H.264 quality (18-28 range, 23 is balanced)
         record_audio=True,  # Enable audio recording
         audio_device_index=None,  # Use default audio device, or specify device index

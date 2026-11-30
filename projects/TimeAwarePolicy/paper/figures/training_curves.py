@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Plot every available training log in a three-task campaign.
-
-This is intentionally read-only with respect to training outputs.  It takes a
-snapshot of ``status.json`` and writes plots plus the parsed numeric data below
-the campaign's ``results`` directory.
+"""Plot training curves from the runs listed in status.json.
 """
 
 from __future__ import annotations
@@ -401,7 +397,10 @@ def write_data_csv(path: Path, runs: list[dict]):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--campaign-dir", type=Path, required=True)
+    parser.add_argument(
+        "--campaign-dir", type=Path, required=True,
+        help="Results folder containing status.json and the run logs.",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,

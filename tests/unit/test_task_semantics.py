@@ -47,7 +47,7 @@ def test_no_dense_removes_all_task_shaping_including_gmpour_hold_reward():
     assert sparse_settings["r_force_penalty_scale"] == 0.01
 
 
-def test_cube_success_uses_manuscript_five_centimeter_default():
+def test_cube_success_defaults_to_five_centimeter_clearance():
     source = (ROOT / "envs/isaacgymenvs/tasks/franka_cube_stack.py").read_text()
     assert DEFAULT_CUBE_GRIPPER_CLEARANCE_M == 0.05
     assert cube_gripper_clearance({}) == 0.05
@@ -56,7 +56,7 @@ def test_cube_success_uses_manuscript_five_centimeter_default():
     assert "cube_gripper_clearance(self.cfg)" in source
 
 
-def test_common_noise_and_gripper_delay_match_manuscript():
+def test_default_observation_noise_and_gripper_delay():
     source = (
         ROOT / "envs/isaacgymenvs/tasks/base/vec_task.py"
     ).read_text()

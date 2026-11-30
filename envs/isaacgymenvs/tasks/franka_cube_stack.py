@@ -148,7 +148,6 @@ class FrankaCubeStack(VecTask):
         )
             cubeB_asset = self.gym.load_asset(self.sim, asset_root, container_asset_fpath, cubeB_opts)
             cubeB_props = self.gym.get_asset_rigid_shape_properties(cubeB_asset)[0]
-            # Not sure about how much effect will apply on the contact_offset and rest_offset and why thickness matters
             cubeB_props.friction = 1.0
             cubeB_props.contact_offset = -1
             cubeB_props.thickness = 0.001
@@ -381,7 +380,7 @@ class FrankaCubeStack(VecTask):
 
     def compute_task_reward(self):
         """
-        Watch out! All states info are in the robot base frame!
+        Task poses are expressed in the robot base frame.
         """
         cfg = self.cfg
         states = self.states
@@ -543,7 +542,6 @@ class FrankaCubeStack(VecTask):
         self._qd[env_ids, :] = torch.zeros_like(self._qd[env_ids])
 
         # Set any position control to the current position, and any vel / effort control to be 0
-        # NOTE: Task takes care of actually propagating these controls in sim using the SimActions API
         self._pos_control[env_ids, :] = self.fk_init_dof[env_ids, :]
         self._effort_control[env_ids, :] = torch.zeros_like(self.fk_init_dof[env_ids, :])
 
@@ -576,7 +574,7 @@ class FrankaCubeStack(VecTask):
         if self.is_ready_to_record(new_cfg_env_ids):
             self.record_init_configs(new_cfg_env_ids)
 
-        # Need one step to refresh the dof states; Otherwise, the states (such as eef pose) will be outdated
+        # Advance physics once so joint states and the end-effector pose reflect the reset.
         self.gym.simulate(self.sim)
         if self.device == 'cpu':
             self.gym.fetch_results(self.sim, True)
@@ -597,7 +595,7 @@ class FrankaCubeStack(VecTask):
                                                      gymtorch.unwrap_tensor(self._root_state),
                                                      gymtorch.unwrap_tensor(multi_obj_ids), 
                                                      len(multi_obj_ids))
-        # Need one step to refresh the dof states; Otherwise, the states (such as eef pose) will be outdated
+        # Advance physics once so joint states and the end-effector pose reflect the reset.
         self.gym.simulate(self.sim)
         if self.device == 'cpu':
             self.gym.fetch_results(self.sim, True)
@@ -773,24 +771,21 @@ class FrankaCubeStack(VecTask):
         if task_states["cubeA_pose_outdated"]:
             gripper_closing = self._gripper_mode_temp[0]==1
 
-            if not gripper_closing: # Open gripper, clean the previous transformation and we don't care
+            if not gripper_closing:
                 self.first_occlude_eef2cubeA = None
             
             elif gripper_closing: # Use last visible transformation to compensate
                 eef_quat, eef_pos = robot_states["eef_quat"], robot_states["eef_pos"]
-                # cubeA_quat, cubeA_pos = task_states["cubeA_quat"], task_states["cubeA_pos"]
-                # # eef2cube_distance = np.linalg.norm(cubeA_pos - eef_pos)
-                # # eef_close_enough = eef2cube_distance < self.cubeA_size
 
                 if self.first_occlude_eef2cubeA is None: # First initialize
                     occlude_eef2cubeA_quat, occlude_eef2cubeA_pos = deepcopy(self.occlude_eef2cubeA)
                     occlude_eef2cubeA_pos = np.clip(occlude_eef2cubeA_pos, -0.02, 0.02) # Assume the cube is in hand
                     self.first_occlude_eef2cubeA = (occlude_eef2cubeA_quat, occlude_eef2cubeA_pos)
 
-                print(f"\n Lost Pose At this Moment!! Gripper mode is: {gripper_closing} | first_occlude_eef2cubeA is : {self.first_occlude_eef2cubeA} \n")
+                print(f"Cube occluded. Gripper closing={gripper_closing}, saved transform={self.first_occlude_eef2cubeA}")
                 
                 if self.first_occlude_eef2cubeA is not None: # Compensate
-                    print(f"\n Compensate cubeA pose | gripper_closing: {gripper_closing} \n")
+                    print(f"Estimating cube pose from the gripper. Gripper closing={gripper_closing}")
                     new_cubeA_quat, new_cubeA_pos = tf_combine_np(eef_quat, eef_pos, *self.first_occlude_eef2cubeA)
 
                     task_states["cubeA_quat"] = new_cubeA_quat
@@ -852,11 +847,3 @@ class FrankaCubeStack(VecTask):
     
     def _time_related_state_names(self):
         return ["cubeA_pos", "cubeB_pos", "q"]
-
-
-#####################################################################
-###=========================jit functions=========================###
-#####################################################################
-# Weird error, the torch.jit.script with rewards seem introduce cycling tensor and introducing gpu memory leak problem
-# rewards can not be memorized in any way such as self.rew_buf = rewards, or reward_buf[step] = rewards ... Weird, only to rewards
-# However, the rl_games can bypass this problem and keeps using torch.jit.script. Fix later

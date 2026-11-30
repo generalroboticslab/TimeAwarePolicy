@@ -23,15 +23,9 @@ bash exec/TimeAwarePolicy/eval/run.sh \
   --checkpoint CHECKPOINT --index_episode best_rew
 ~~~
 
-The current fixed-set implementation samples reference indices uniformly
-with replacement. A 2,000-rollout evaluation over a 1,000-entry set therefore
-does not contain 2,000 distinct set entries. Record this fact in result
-provenance.
-
-This generic behavior does not apply to the paired stagewise-stability
-protocol. It explicitly evaluates calibration-set indices 0–999 twice, in identical
-order for constant-ratio and staged controllers. Its output is therefore
-2,000 runs per controller over 1,000 distinct fixed configurations.
+Fixed-set evaluation draws 2,000 rollouts from 1,000 configurations with
+replacement. Paired stage-wise evaluation runs each of the 1,000 configurations
+twice in the same order for both controllers.
 
 ## Metrics
 
@@ -47,71 +41,26 @@ Time-aware CMDP policies:
 - cumulative and peak scene-instability metrics averaged only over successful
   episodes.
 
-Failed episodes are never represented as zero-time successes. Training and
-evaluation both persist eps_time_p as a success-conditioned metric.
+Training and evaluation record `eps_time_p` over successful episodes.
 
 ## Robustness conditions
 
-Cube restitution:
+Add the task-specific flags to the evaluation command above.
 
-~~~bash
-bash exec/TimeAwarePolicy/eval/run.sh ... --add_restitution
-~~~
+| Task | Condition | Extra flags |
+|---|---|---|
+| Cube | Restitution | `--add_restitution` |
+| Cube | Disturbance | `--apply_disturbances --disturbance_v 10` |
+| Pouring | 40 particles | `--num_gms_eval 40` |
+| Drawer | Double friction | `--friction_mul 2` |
+| Drawer | Six payload objects | `--num_props_eval 6` |
 
-Cube disturbance:
+## Evaluation protocols
 
-~~~bash
-bash exec/TimeAwarePolicy/eval/run.sh ... --apply_disturbances --disturbance_v 10
-~~~
-
-Forty-particle pouring:
-
-~~~bash
-bash exec/TimeAwarePolicy/eval/run.sh ... --num_gms_eval 40
-~~~
-
-Cabinet friction or payload:
-
-~~~bash
-bash exec/TimeAwarePolicy/eval/run.sh ... --friction_mul 2
-bash exec/TimeAwarePolicy/eval/run.sh ... --num_props_eval 6
-~~~
-
-## Curves
-
-~~~bash
-bash exec/TimeAwarePolicy/plot/run.sh training-curves \
-  --campaign-dir /path/to/campaign
-~~~
-
-The campaign directory must contain status.json, its recorded per-run logs,
-and (for timing series) its offline W&B stream. The plotting utility uses
-attempted update for every series, normalizes the stored punctuality fields,
-and keeps success-conditioned time metrics separate from all-episode success.
-
-## Available paper-result utilities
-
-The public result utilities live under `projects/TimeAwarePolicy/`:
-
-- `evaluation/launch_policy_evaluations.py` orchestrates strict 2,000-rollout policy
-  evaluations and records a provenance manifest;
-- `evaluation/launch_stagewise_stability.py` orchestrates paired stable-stage
-  evaluation on a fixed 1,000-configuration set, repeated twice per configuration;
-- `evaluation/validate_stagewise_stability.py` checks those paired artifacts;
-- `paper/build_results.py` builds the available evaluation figures and
-  summary tables; and
-- `paper/figures/cmdp_solver_comparison.py` builds the available multi-seed
-  CMDP curves.
-
-Inspect an entrypoint with `python -m MODULE --help`. The launchers require the
-corresponding checkpoint and calibration-set artifact bundle; the six compact
-demo checkpoints included in this repository are documented separately in
-`docs/checkpoints.md` and are not silently substituted for missing experiment
-artifacts. Output roots are explicit command-line options rather than
-machine-specific paths.
-
-Before launching GPU work, resolve every declared artifact without changing
-external state:
+Use `launch_policy_evaluations` for time-optimal and CMDP checkpoints.
+Use `launch_stagewise_stability` to compare constant and stage-wise time ratios
+on paired configurations. First check the checkpoints and calibration sets
+specified by each profile.
 
 ~~~bash
 python -m projects.TimeAwarePolicy.evaluation.launch_policy_evaluations \
@@ -125,6 +74,10 @@ python -m projects.TimeAwarePolicy.evaluation.launch_stagewise_stability \
   --eval-res-dir /path/to/eval_res
 ~~~
 
-Both preflight commands print validated JSON containing the profile path/hash
-and every resolved input. Actual launches persist the corresponding provenance
-manifests. See `docs/results.md` for the full reconstruction workflow.
+Preflight prints the profile and resolved input paths. The evaluation saves
+them in its manifest. See the [results guide](results.md) for plotting commands.
+
+## Curves
+
+The [training curve command](../README.md#results-and-plotting) plots metrics
+by attempted update. Timing curves also read the offline W&B history.

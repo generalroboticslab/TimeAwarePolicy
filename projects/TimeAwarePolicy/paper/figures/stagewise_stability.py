@@ -1,4 +1,4 @@
-"""Build and validate paired stagewise-stability metric candidates."""
+"""Plot and validate mean and peak object motion during stable stages."""
 
 from __future__ import annotations
 
@@ -416,7 +416,7 @@ def validate_outputs(
     distance_bins: int,
     evaluation_profile: dict,
 ) -> dict:
-    """Validate both stability candidates and persist an outcome audit."""
+    """Check the paired samples, plotted bins, and output files for each metric."""
     source_bank_size = int(evaluation_profile["source_bank_size"])
     repeats = int(evaluation_profile["fixed_config_repeats"])
     expected_rollouts = source_bank_size * repeats
@@ -476,10 +476,7 @@ def validate_outputs(
         }
     validation = {
         "status": "passed",
-        "figure_style": (
-            "original two-controller style; wide two-panel layout; binned "
-            "mean curves with one-SD shaded regions"
-        ),
+        "figure_style": "Binned means with shading at one SD for each controller",
         "paired_rollouts_per_controller_and_task": expected_rollouts,
         "source_bank_size": source_bank_size,
         "fixed_config_repeats": repeats,

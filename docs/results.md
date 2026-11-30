@@ -1,9 +1,7 @@
 # Paper evaluation and figures
 
-The release keeps machine-specific and dated artifact identifiers out of
-executable code. Three versioned configurations under
-`projects/TimeAwarePolicy/paper/configs/` describe the available paper
-workflows:
+The evaluation and plotting scripts read three profiles from
+`projects/TimeAwarePolicy/paper/configs/`.
 
 | Definition | Scope |
 |---|---|
@@ -11,9 +9,7 @@ workflows:
 | `stagewise_stability_evaluation.json` | Paired staged/constant stability jobs and schedules |
 | `figure_generation.json` | Available curve inputs, tables, stability status, and CMDP plots |
 
-Every generated manifest records the profile path and SHA-256 hash. Changing
-an artifact, checkpoint, schedule, seed, or evaluation count therefore
-requires a visible profile change.
+Each output manifest records the profile path and SHA-256 hash.
 
 ## 1. Verify inputs
 
@@ -23,10 +19,9 @@ The small demo bundle included in Git can be checked directly:
 bash tests/release/check.sh
 ~~~
 
-The paper-workflow definitions refer to the separate archived manuscript-result
-bundle, which contains more checkpoints and campaign histories than the six
-compact demo policies. Point the launchers at that bundle and run preflight
-before allocating GPUs:
+The full evaluations require the checkpoints and calibration sets named in
+the profiles. These include inputs beyond the six bundled demo policies.
+Check the input paths before launching the simulations.
 
 ~~~bash
 python -m projects.TimeAwarePolicy.evaluation.launch_policy_evaluations \
@@ -44,13 +39,11 @@ python -m projects.TimeAwarePolicy.evaluation.launch_stagewise_stability \
   --preflight-only full
 ~~~
 
-Preflight fails on missing or ambiguous artifact directories. It does not
-launch a simulator or modify the source artifact stores.
+Preflight lists the resolved inputs and flags missing or ambiguous paths.
 
 ## 2. Run and validate stagewise stability
 
-After a successful preflight, launch the short canary first and then the full
-paired campaign:
+Run a short check (`canary`), then the full paired evaluation.
 
 ~~~bash
 python -m projects.TimeAwarePolicy.evaluation.launch_stagewise_stability \
@@ -69,18 +62,16 @@ python -m projects.TimeAwarePolicy.evaluation.validate_stagewise_stability \
   /path/to/stagewise_stability_campaign/full_fullstable_repeat2_status.json
 ~~~
 
-The full protocol uses the fixed 1,000-configuration calibration set twice per
-controller. It calculates both the full-stable-stage time-average and peak
-instantaneous object-motion proxies. The distance plot uses 20 equal-width Cube
-manipulation-distance bins with a mean curve and one-standard-deviation shaded
-region. Plotting uses both-success paired rollouts only.
+Each controller runs twice on each of the 1,000 calibration configurations.
+For trials where both controllers succeed and record stable-stage samples,
+compute the mean and peak object motion during stable stages. The Cube plot
+shows the mean ± SD within each of 20 manipulation-distance bins.
 
 ## 3. Build available figures and tables
 
-`paper/build_results.py` separates campaign selection (`datasets.py`), curve
-aggregation (`curves.py`), stagewise-stability logic
-(`figures/stagewise_stability.py`), and reporting (`reports.py`). To build the
-full available package:
+Place the four training-history CSVs at the paths in `figure_generation.json`
+under the output directory. Place the time-optimal evaluation table at
+`tables/time_optimal_evaluation_12x_metrics.csv`. Then build the figures and tables.
 
 ~~~bash
 python -m projects.TimeAwarePolicy.paper.build_results \
@@ -91,14 +82,7 @@ python -m projects.TimeAwarePolicy.paper.build_results \
   --stagewise-stability-status /path/to/stagewise_stability_campaign/full_fullstable_repeat2_status.json
 ~~~
 
-The output directory must already contain the four curve-input CSVs and the
-strict time-optimal table at the relative locations declared in
-`figure_generation.json`. Available outputs cover the time-optimal curves, CMDP
-curves and tables, the real-single-seed CMDP view, and both stability metric
-candidates. The repository does not claim to reconstruct figures whose raw
-inputs are unavailable.
-
-For the stagewise-stability analysis alone:
+To plot stage-wise stability directly from the paired evaluation results, run:
 
 ~~~bash
 python -m projects.TimeAwarePolicy.plot stagewise-stability \
@@ -106,6 +90,5 @@ python -m projects.TimeAwarePolicy.plot stagewise-stability \
   --stagewise-stability-status /path/to/stagewise_stability_campaign/full_fullstable_repeat2_status.json
 ~~~
 
-The builder emits selected-history CSVs, aggregate CSVs, source manifests,
-profile provenance, and validation JSON alongside the PDFs/PNGs. No manuscript
-source files are changed.
+The builder saves PDF and PNG figures, the plotted values as CSVs, and a
+manifest identifying the source runs.

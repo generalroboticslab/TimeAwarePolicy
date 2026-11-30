@@ -285,20 +285,13 @@ def launch(mode: str, gpu_ids: tuple[int, ...], profile_path: Path) -> None:
         "source_bank_size": SOURCE_BANK_SIZE,
         "fixed_config_repeats": FIXED_CONFIG_REPEATS,
         "purpose": (
-            f"Paired strict {mode} evaluation of "
-            f"{job_list[0]['num_envs']} rollouts per controller. Each of "
-            f"{job_list[0]['unique_fixed_configs']} fixed bank configurations "
-            f"is enumerated exactly {FIXED_CONFIG_REPEATS} times, identically "
-            "for stage-wise and constant controllers. Both the time-average "
-            "and peak object-motion proxy are measured over all executed "
-            "stable-labelled steps. Each real-time goal is 2*T_min for its "
-            "configuration."
+            f"Compare stage-wise and constant control on the same "
+            f"{job_list[0]['unique_fixed_configs']} configurations, repeated "
+            f"{FIXED_CONFIG_REPEATS} times per controller. Measure mean and "
+            "peak object motion during stable stages with T_goal = 2*T_min."
         ),
         "checkpoint_selection": (
-            "Successful N-P3O checkpoints selected in the final curve package, "
-            "evaluated on their parent fixed configuration banks; "
-            "these current-runtime checkpoints replace the observation-layout-"
-            "incompatible archival stability-analysis checkpoints."
+            "Evaluate the N-P3O checkpoints in the profile on their parent calibration sets."
         ),
         "cwd": str(ROOT),
         "train_res_dir": str(TRAIN_RES),

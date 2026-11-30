@@ -172,7 +172,7 @@ def main():
     parser.add_argument("--mean-actions", action="store_true")
     parser.add_argument("--native-reset-cadence", action="store_true")
     parser.add_argument("--freeze-finished", action="store_true",
-                        help="Suppress subsequent resets of scored slots, as in the threshold and countdown evaluations")
+                        help="Prevent further resets after an environment finishes its scored episode")
     parser.add_argument("--horizon", type=int, help="Evaluation cutoff in physics ticks")
     parser.add_argument("--estimator", choices=("nearest1", "nearest3", "nearest5", "random5",
                                                 "all_mean", "deadline0", "reference02H"), default="nearest5")

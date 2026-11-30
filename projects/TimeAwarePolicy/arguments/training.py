@@ -62,10 +62,7 @@ def parse_args(argv=None):
         '--cube_gripper_clearance_m',
         type=float,
         default=0.05,
-        help=(
-            'Cube success clearance in meters. The manuscript-aligned public '
-            'default is 0.05; pass an explicit value to override it.'
-        ),
+        help='Gripper clearance for Cube success, in meters (default 0.05).',
     )
     parser.add_argument('--add_cube_noise', type=lambda x: bool(strtobool(x)), default=False, nargs='?', const=True)
     parser.add_argument('--episodeLength', type=int, default=900)

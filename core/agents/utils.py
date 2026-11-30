@@ -172,7 +172,7 @@ def normalized_time_optimal_terminal_reward(remaining_time, maximum_time,
 
 
 def paper_time_optimal_terminal_reward(remaining_time, reward_scale):
-    """Return the paper reward ``reward_scale * max(T_remaining, 0)``."""
+    """Return ``reward_scale * max(T_remaining, 0)``."""
     return reward_scale * torch.clamp(remaining_time, min=0.0)
 
 

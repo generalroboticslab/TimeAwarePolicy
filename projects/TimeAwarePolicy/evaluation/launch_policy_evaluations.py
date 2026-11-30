@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Launch the final real 2,000-configuration evaluations without retraining.
+"""Evaluate checkpoints on 2,000 fresh configurations per condition.
 
-Time-optimal policies are evaluated once on 2,000 fresh configurations.
-CMDP policies are evaluated at nine time ratios on fresh configurations; a
-frozen 1,000-entry parent bank is used only for 5-NN estimates of T_min/P_max.
+Evaluate time-optimal policies once and CMDP policies at nine time ratios.
+For CMDP policies, estimate T_min and P_max from the five nearest entries
+in the fixed 1,000-configuration reference bank.
 """
 
 from __future__ import annotations
@@ -298,6 +298,7 @@ def main() -> None:
         "source_sha256": sha256_files([
             ROOT / "core" / "evaluation" / "evaluator.py",
             ROOT / "projects" / "TimeAwarePolicy" / "eval.py",
+            ROOT / "projects" / "TimeAwarePolicy" / "evaluation" / "policy_evaluator.py",
             ROOT / "projects" / "TimeAwarePolicy" / "arguments" / "evaluation.py",
             ROOT / "envs" / "isaacgymenvs" / "tasks" / "base" / "vec_task.py",
             ROOT / "envs" / "isaacgymenvs" / "tasks" / "franka_cube_stack.py",

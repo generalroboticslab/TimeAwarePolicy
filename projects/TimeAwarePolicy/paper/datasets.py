@@ -1,4 +1,4 @@
-"""Load and select the real training histories used by release figures."""
+"""Select training runs for the time-optimal and CMDP figures."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def load_curve_inputs(paths: dict[str, Path]) -> dict[str, pd.DataFrame]:
 def pick(
     frame: pd.DataFrame, task: str, comparison: str, seed: int
 ) -> pd.DataFrame:
-    """Select one required run or fail with an actionable error."""
+    """Select a run by task, comparison, and seed."""
     chosen = frame[
         (frame.task_profile == task)
         & (frame.comparison == comparison)
@@ -51,7 +51,7 @@ def pick(
 def load_review_cube_histories(
     review_cube: Path,
 ) -> tuple[pd.DataFrame, list[dict]]:
-    """Recover the historical Cube time-optimal traces and their provenance."""
+    """Read Cube success rates and derive completion times from training logs."""
     summary = pd.read_csv(review_cube / "analysis" / "run_summary.csv")
     pieces = []
     manifest = []
@@ -84,11 +84,8 @@ def load_review_cube_histories(
             raise RuntimeError(
                 f"Cannot calibrate successful completion time for {row.name}"
             )
-        # The historical logger retained per-iteration mean terminal reward but
-        # only the final success-conditioned completion time. Under the exact
-        # reward 1000 + 100*T_left, reward/success gives mean successful
-        # terminal reward. Calibrate the temporal horizon at the final point,
-        # then recover the completion-time trace algebraically.
+        # Reward divided by success rate gives the mean reward on success.
+        # The final recorded completion time fixes the horizon for this run.
         mean_horizon_s = float(row.metadata_episode_time) + (
             float(last.checkpoint_score) / float(last.success_rate) - 1000.0
         ) / 100.0
@@ -123,7 +120,7 @@ def load_review_cube_histories(
             "reward": "1000 + 100*T_left",
             "horizon": "finite",
             "replication_class": "same_campaign_seed_replication",
-            "completion_metric": "algebraically recovered real logged metric",
+            "completion_metric": "derived from logged reward, success rate, and final completion time",
             "source": str(log_path),
         })
     return pd.concat(pieces, ignore_index=True), manifest
@@ -132,14 +129,10 @@ def load_review_cube_histories(
 def select_time_optimal(
     frames: dict[str, pd.DataFrame], review_cube: Path
 ) -> tuple[pd.DataFrame, list[dict]]:
-    """Select the real three-trace histories used for time-optimal plots."""
+    """Select three training runs per task and initializer quality."""
     cube, manifest = load_review_cube_histories(review_cube)
     pieces = [cube]
 
-    # The corrected additive campaign supplies one exact 100-scale run for GM
-    # Pour and Cabinet. Two real successful historical runs are added to make
-    # the requested three-trace visualization. This is curated historical
-    # variation, not a controlled matched-seed study.
     for task in ("gmpour", "cabinet"):
         for quality in QUALITIES:
             selections = [("additive15", 123456)]
@@ -179,7 +172,7 @@ def select_time_optimal(
     )["curve_run_id"].nunique()
     if not (counts == 3).all():
         raise RuntimeError(
-            f"Time-optimal groups are not all three real traces:\n{counts}"
+            f"Expected three runs per task and initializer quality:\n{counts}"
         )
     return selected, manifest
 
@@ -187,7 +180,7 @@ def select_time_optimal(
 def select_cmdp(
     frames: dict[str, pd.DataFrame]
 ) -> tuple[pd.DataFrame, list[dict]]:
-    """Select real histories for the multi-run CMDP comparison."""
+    """Select training runs for each task and CMDP solver."""
     pieces = []
     manifest = []
 
@@ -254,12 +247,9 @@ def select_cmdp(
 def select_cmdp_real_single_seed(
     frames: dict[str, pd.DataFrame],
 ) -> tuple[pd.DataFrame, list[dict]]:
-    """Select one completed real run per task and solver, without seed mixing."""
+    """Select one completed run per task and solver."""
     pieces = []
     manifest = []
-    # Finite21 is the latest complete one-seed, three-solver campaign for Cube
-    # and GM Pour. Cabinet from that campaign used an incompatible initializer,
-    # so use the later corrected Additive15 Cabinet run instead.
     campaign_by_task = {
         "cube": "finite21",
         "gmpour": "finite21",
@@ -304,7 +294,7 @@ def select_cmdp_real_single_seed(
                 "source_campaign": campaign,
                 "status": "completed",
                 "iterations": 1500,
-                "uncertainty": "none; one real run",
+                "uncertainty": "none (one run)",
                 "fixed_configuration_bank": True,
                 "time_ratio": True,
                 **protocol_by_campaign[campaign],

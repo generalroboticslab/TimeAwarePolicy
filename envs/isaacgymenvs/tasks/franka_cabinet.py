@@ -104,7 +104,7 @@ class FrankaCabinet(VecTask):
 
         # set cabinet dof properties
         cabinet_dof_props = self.gym.get_asset_dof_properties(cabinet_asset)
-        for i in range(self.num_cabinet_dofs): # friction 1.2 or 1.3 seems better
+        for i in range(self.num_cabinet_dofs):
             cabinet_dof_props['damping'][i] = 50
             cabinet_dof_props['friction'][i] = 1.4 * self.cfg.get("friction_mul", 1)
 
@@ -112,7 +112,7 @@ class FrankaCabinet(VecTask):
         prop_size = [0.05] * 3
         prop_spacing = 0.09
         prop_opts = gymapi.AssetOptions()
-        prop_opts.density = 500 # dont know why but changing the density does not change any behavior
+        prop_opts.density = 500
         prop_asset = self.gym.create_box(self.sim, *prop_size, prop_opts)
 
         return cabinet_asset, cabinet_dof_props, prop_asset, prop_spacing
@@ -151,9 +151,7 @@ class FrankaCabinet(VecTask):
         ws_stand_opts.fix_base_link = True
         ws_stand_asset = self.gym.create_box(self.sim, *[0.75, 0.75, ws_stand_thickness], ws_stand_opts)
 
-        # Make sure the franka initial quat is same as the world!
-        # There is a weird bug of isaacgym where if the initial orientation is not same
-        # The osc controller velocity part after conversion will get larger and larger
+        # The operational-space controller assumes the arm base axes align with the world axes.
         franka_start_pose = gymapi.Transform()
         franka_start_pose.p = gymapi.Vec3(-0.45, 0.0, 1.0 + table_thickness / 2 + table_stand_thickness)
         franka_start_pose.r = gymapi.Quat(0.0, 0.0, 0.0, 1.0)
@@ -296,9 +294,9 @@ class FrankaCabinet(VecTask):
         })
 
         for key, handle in self.link_handles.items():
-            assert handle != -1, f"Handle {key} not found! Probably you collapse the fixed link or no such link exists."
+            assert handle != -1, f"Cabinet rigid body {key!r} is missing. Check the asset link names and fixed-joint settings."
 
-        # Hard compute the drawer top to drawer hand transform (hardcoded). This might be different for different cabinet models!
+        # Handle pose in the drawer-top frame of the bundled cabinet model.
         y_axis = 1
         drawer_local_grasp_pose = gymapi.Transform()
         drawer_local_grasp_pose.p = gymapi.Vec3(*get_axis_params(0., y_axis, 0.3))
@@ -407,7 +405,7 @@ class FrankaCabinet(VecTask):
 
     def compute_task_reward(self):
         """
-        Watch out! All states info are in the robot base frame!
+        Task poses are expressed in the robot base frame.
         """
         # Get current drawer state
         states = self.states
@@ -607,7 +605,7 @@ class FrankaCabinet(VecTask):
         if self.is_ready_to_record(new_cfg_env_ids):
             self.record_init_configs(new_cfg_env_ids)
 
-        # Need one step to refresh the dof states; Otherwise, the states (such as eef pose) will be outdated
+        # Advance physics once so joint states and the end-effector pose reflect the reset.
         self.gym.simulate(self.sim)
         if self.device == 'cpu':
             self.gym.fetch_results(self.sim, True)
@@ -632,7 +630,7 @@ class FrankaCabinet(VecTask):
                                                      gymtorch.unwrap_tensor(self._root_state),
                                                      gymtorch.unwrap_tensor(multi_obj_ids), 
                                                      len(multi_obj_ids))
-        # Need one step to refresh the dof states; Otherwise, the states (such as eef pose) will be outdated
+        # Advance physics once so joint states and the end-effector pose reflect the reset.
         self.gym.simulate(self.sim)
         if self.device == 'cpu':
             self.gym.fetch_results(self.sim, True)
@@ -789,7 +787,7 @@ class FrankaCabinet(VecTask):
         if task_states["drawer_pose_outdated"]:
             gripper_closing = self._gripper_mode_temp[0]==1
 
-            if not gripper_closing: # Open gripper, clean the previous transformation and we don't care
+            if not gripper_closing:
                 self.first_occlude_eef2drawer = None
             
             elif gripper_closing: # Use last visible transformation to compensate
@@ -797,14 +795,13 @@ class FrankaCabinet(VecTask):
 
                 if self.first_occlude_eef2drawer is None: # First initialize
                     occlude_eef2drawer_quat, occlude_eef2drawer_pos = deepcopy(self.occlude_eef2drawer)
-                    # For drawer, we might want to constrain the compensation differently
-                    occlude_eef2drawer_pos = np.clip(occlude_eef2drawer_pos, -0.02, 0.02) # Adjust based on drawer handle size
+                    occlude_eef2drawer_pos = np.clip(occlude_eef2drawer_pos, -0.02, 0.02)
                     self.first_occlude_eef2drawer = (occlude_eef2drawer_quat, occlude_eef2drawer_pos)
 
-                print(f"\n Lost Pose At this Moment!! Gripper mode is: {gripper_closing} | first_occlude_eef2drawer is : {self.first_occlude_eef2drawer} \n")
+                print(f"Drawer handle occluded. Gripper closing={gripper_closing}, saved transform={self.first_occlude_eef2drawer}")
                 
                 if self.first_occlude_eef2drawer is not None: # Compensate
-                    print(f"\n Compensate drawer pose | gripper_closing: {gripper_closing} \n")
+                    print(f"Estimating drawer handle pose from the gripper. Gripper closing={gripper_closing}")
                     new_drawer_quat, new_drawer_pos = tf_combine_np(eef_quat, eef_pos, *self.first_occlude_eef2drawer)
 
                     task_states["drawer_handle_quat"] = new_drawer_quat
@@ -857,8 +854,7 @@ class FrankaCabinet(VecTask):
 
     #-------------Estimate the minimum time for the real new config with KNN-------------# 
     def _compute_init_config_features(self, data_dict):
-        # Features: drawer_handle_pos(3), cab_pos(3), franka_dof(7)
-        # Note: You might want to include drawer opening amount as a feature
+        # Use the drawer handle position and the seven arm joint positions.
         cabinet_base_pos, cabinet_base_quat = data_dict["cabinet_base_pose"][:, :3], data_dict["cabinet_base_pose"][:, 3:7]
         drawer_handle_quat, drawer_handle_pos = tf_combine(cabinet_base_quat, cabinet_base_pos,
                                                            self.cab2drawer_pose[0, 3:7].unsqueeze(0).repeat((data_dict["cabinet_base_pose"].shape[0], 1)),

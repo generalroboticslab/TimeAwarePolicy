@@ -163,7 +163,7 @@ def test_initializer_quality_wrapper_hides_protocol_defaults(tmp_path):
         "--execute",
     )
     assert arguments[:2] == [
-        "-m", "projects.TimeAwarePolicy.initializer_quality.select_checkpoints"
+        "-m", "projects.TimeAwarePolicy.experiments.initializer_quality.select_checkpoints"
     ]
     assert arguments[-1] == "--execute"
     for expected in (

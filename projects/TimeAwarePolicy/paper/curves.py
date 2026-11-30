@@ -30,7 +30,7 @@ from projects.TimeAwarePolicy.paper.style import (
 
 
 def smooth_histories(data: pd.DataFrame, metrics: tuple[str, ...]) -> pd.DataFrame:
-    """Apply released smoothing and retain honest within-run variability."""
+    """Compute the centered 25-update mean and 51-update within-run SD."""
     pieces = []
     for _, history in data.groupby("curve_run_id", sort=False):
         history = history.sort_values("iteration").copy()
@@ -51,7 +51,7 @@ def aggregate_curves(
     comparison: str,
     metrics: tuple[str, ...],
 ) -> pd.DataFrame:
-    """Aggregate real histories and label the uncertainty source precisely."""
+    """Compute the mean at each update and select the SD for the run count."""
     chosen = data[data.comparison == comparison]
     run_count = chosen["curve_run_id"].nunique()
     rows = []

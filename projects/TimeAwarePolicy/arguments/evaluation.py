@@ -83,8 +83,8 @@ def get_args(argv=None):
         nargs='?',
         const=True,
         help=(
-            'Persist the success-conditioned episode sum of the manuscript '
-            'instability cost max(p_t - p_max * tr, 0).'
+            'Record cumulative instability cost max(p_t - p_max * tr, 0) '
+            'for successful episodes.'
         ),
     )
     parser.add_argument(
@@ -119,7 +119,7 @@ def get_args(argv=None):
         '--cube_gripper_clearance_m',
         type=float,
         default=0.05,
-        help='Cube success clearance in meters; manuscript-aligned default: 0.05.',
+        help='Gripper clearance for Cube success, in meters (default 0.05).',
     )
     parser.add_argument('--away_dist_eval', type=float, default=None)
     parser.add_argument('--specific_idx_eval', type=int, default=None)

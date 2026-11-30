@@ -3,13 +3,9 @@
 Run commands from the repository root. TASK is one of FrankaCubeStack,
 FrankaGmPour, or FrankaCabinet.
 
-Training enables W&B logging when results are saved. No account or team is
-hard-coded: use `--wandb_entity TEAM` and `--wandb_project PROJECT` when
-needed, or set `WANDB_MODE=offline` for a self-contained local run.
-
-The commands below are an explicit, current-code recipe for new runs. They do
-not rewrite the provenance of included historical checkpoints; each saved
-`config.json` is authoritative for the run that produced it.
+Training logs to W&B when saving results. Set `--wandb_entity TEAM` and
+`--wandb_project PROJECT`, or use `WANDB_MODE=offline` to log locally.
+Each checkpoint's `config.json` records the settings for that run.
 
 ## Training budgets
 
@@ -20,12 +16,9 @@ not rewrite the provenance of included historical checkpoints; each saved
 | Temporal-input distillation | 1,500 | 2,500 | 1,500 |
 | Time-aware CMDP fine-tuning | 1,500 | 2,500 | 1,500 |
 
-The initial-policy budgets are task-specific caps based on the saved producer
-histories. The four initializer-quality checkpoints are selected from this
-same initial-policy run; they do not require a separate training stage. GM Pour
-uses the larger downstream budget because it converges more slowly. Retain a
-distilled student only after its strict success remains within 5 percentage
-points of its time-optimal teacher.
+Select the four initializer-quality checkpoints from the same initial-policy
+run. Retain a distilled student when its strict evaluation success rate is
+within 5 percentage points of its time-optimal teacher.
 
 ## Task settings
 
@@ -76,8 +69,7 @@ full domain randomization, with observation/action noise enabled and no fixed
 reference bank. Evaluation proceeds in update order until measured success
 reaches 95%, or until all candidates are exhausted. Four distinct candidates
 are assigned to the nominal 40/60/80/95 targets by minimum total absolute
-error. The resulting metadata reports the actual strict success of every
-candidate and selection; a q-label is never treated as measured performance.
+error. The metadata records the measured success rate for each candidate.
 
 ## 2. Time-optimal fine-tuning
 
@@ -106,12 +98,9 @@ bash exec/TimeAwarePolicy/eval/temporal_calibration.sh \
   --checkpoint "$TEMPORAL_STUDENT"
 ~~~
 
-The command follows the student's saved parent pointer and uses the
-time-optimal policy—not the student policy—to collect 1,000
-configuration–reference pairs containing minimum-time and instability
-statistics. Passing the student checkpoint keeps this calibration set
-associated with the matching student so the subsequent time-aware stage can
-load it directly. Results are stored under eval_res.
+The command loads the student's time-optimal parent policy and uses it to
+measure minimum times and instability thresholds for 1,000 configurations.
+It saves the calibration set under `eval_res/` for use with that student.
 
 ## 4. Time-aware CMDP fine-tuning
 
@@ -121,15 +110,10 @@ bash exec/TimeAwarePolicy/train/time_aware.sh \
   --checkpoint "$TEMPORAL_STUDENT"
 ~~~
 
-Set cmdp_method to np3o, ppo_lagrangian, or cpo. The reward critic and all
-cost critics are newly initialized; all remain critic-only for the first 50
-attempted updates. PPO-Lagrangian also freezes its multiplier during warmup.
+Set `--cmdp_method` to `np3o`, `ppo_lagrangian`, or `cpo`. Training reinitializes the
+reward and cost critics and updates only the critics for the first 50 attempted
+updates. PPO-Lagrangian also freezes its multiplier during warmup.
 CPO uses its own max-KL trust region (default 0.01).
-
-The selected result artifacts were produced across multiple experiment
-generations, so not every archived checkpoint used this exact reset/warmup
-recipe. Use its saved `config.json` when reproducing or describing that
-specific artifact.
 
 ## Common optimization settings
 
@@ -152,13 +136,8 @@ specific artifact.
 | Hidden widths | [256, 128, 64] |
 | Task-success reward scale | 1,000 |
 
-These are the public CLI defaults and match the manuscript's default PPO
-table. Stage commands above state their necessary overrides, including the
-distillation learning rate and time-aware reward discount.
-
-The readable shell entrypoints above contain the complete public recipe and
-forward any additional arguments. Their shared implementation is
-[`projects/TimeAwarePolicy/train.py`](../projects/TimeAwarePolicy/train.py); an
-explicit `--num_updates` or `--total_timesteps` takes precedence. Every
-training log records both attempted and accepted updates; plots use attempted
-updates on the x-axis.
+The stage scripts override these defaults for the distillation learning rate
+and time-aware reward discount. They pass extra arguments to
+[train.py](../projects/TimeAwarePolicy/train.py). Set `--num_updates` or
+`--total_timesteps` to override the training budget. Logs record attempted
+and accepted updates. Training curves use attempted updates on the x-axis.

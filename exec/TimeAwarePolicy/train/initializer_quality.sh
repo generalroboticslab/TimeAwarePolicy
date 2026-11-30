@@ -25,7 +25,7 @@ fi
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$repo_root"
-python -m projects.TimeAwarePolicy.initializer_quality.select_checkpoints \
+python -m projects.TimeAwarePolicy.experiments.initializer_quality.select_checkpoints \
   --task_name "$task" \
   --producer "$producer" \
   --output_bank "$output_bank" \

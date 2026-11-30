@@ -72,7 +72,6 @@ def set_axes_equal(ax):
     ax.set_ylim3d([mid_y - max_range/2, mid_y + max_range/2])
     ax.set_zlim3d([0., max_range])
 
-    # Critical line: enforce equal visual aspect
     ax.set_box_aspect((1, 1, 1))
 
 
@@ -139,23 +138,14 @@ def visualize_scene_3d(
     ax=None,
     cbar=None,
 ):
-    """
-    Draw:
-      - Source cube A (5 cm)
-      - Target cube B (7 cm) at cubeA + offset
-      - Parallel gripper with bridge + vertical palm
-      - Multiple action arrows from EEF colored by perturb_obs
+    """Draw the two cubes, the gripper, and one action arrow per time setting.
 
-    Inputs:
-      pure_obs schema:
-        cubeA_pos (7) + cubeA_to_B_pos (3) + eef_pose (7) + ...
-        where each 7 = [qx, qy, qz, qw, px, py, pz]
-      actions_xyz: (N, 3) array of action displacement vectors in world/base frame
-      perturb_obs: (N,) array (can be in seconds or ratio). Mapped to colors.
-      offset_in_local: if True, rotate cubeA_to_B by cubeA orientation before adding.
+    The first 17 observation values give the source cube pose, the xyz offset
+    from source to target, and the end-effector pose. Each pose stores xyz
+    position followed by an xyzw quaternion. The first three components of
+    each action set its arrow direction, and perturb_obs sets its color.
     """
     obs = np.asarray(pure_obs).reshape(-1)
-    # Slices (adjust if your layout differs)
     cubeA_p = obs[0:3]
     cubeA_q = obs[3:7]
     cubeA_to_B = obs[7:10]
@@ -249,9 +239,8 @@ def visualize_scene_3d(
     return fig, ax, cbar
 
 
-# ---------- Minimal test ----------
 if __name__ == "__main__":
-    # Dummy observation (length 43 as in your schema)
+    # Example cube-stacking observation.
     obs = np.zeros(43)
     # cubeA pose [px, py, pz, x, y, z, w]
     obs[0:3] = [0.2, 0.0, 0.05]
@@ -269,13 +258,14 @@ if __name__ == "__main__":
         [-0.03,  0.05,  0.01],
         [ 0.00, -0.04,  0.02],
     ])
-    remaining = np.array([0.1, 0.4, 0.7, 1.0])  # could be seconds or ratio
+    remaining = np.array([0.1, 0.4, 0.7, 1.0])
 
-    fig, ax = visualize_scene_3d(
+    visualize_scene_3d(
         obs,
         actions=actions,
         perturb_obs=remaining,
         arrow_scale=0.1,
         show_frames=True,
+        save_path="cube_scene.png",
     )
-    plt.show()
+    print("Saved cube_scene.png")

@@ -1,1 +1,1 @@
-"""Additional temporal-control training and evaluation protocols."""
+"""Initializer-quality and temporal policy comparisons."""

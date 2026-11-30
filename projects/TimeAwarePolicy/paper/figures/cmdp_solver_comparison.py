@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Plot the matched real 27-run CMDP dataset and its GM Pour diagnostic.
+"""Compare three CMDP solvers across three tasks and three seeds.
 
-The dataset consists of the 24-run campaign from 2026-08-25 plus the three
-configuration-matched Cabinet seed-1 runs from the Additive15 campaign.  No
-synthetic histories are used.
+Also plot the three N-P3O pouring runs individually.
 """
 
 from __future__ import annotations
@@ -217,9 +215,9 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--profile", type=Path, default=DEFAULT_PROFILE,
-        help="Versioned final-result input profile.",
+        help="JSON profile specifying the solver runs and output directory.",
     )
-    parser.add_argument("--campaign-dir", type=Path)
+    parser.add_argument("--campaign-dir", type=Path, help="Folder with status.json and the 24 run logs.")
     parser.add_argument("--cabinet-seed1-csv", type=Path)
     parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args(argv)
@@ -253,8 +251,7 @@ def main(argv=None) -> None:
         index=False,
     )
     manifest = {
-        "dataset": "matched real CMDP 27-run dataset",
-        "synthetic_histories": False,
+        "dataset": "CMDP solver comparison (27 runs)",
         "run_count": int(selected.curve_run_id.nunique()),
         "task_method_groups": 9,
         "runs_per_group": 3,

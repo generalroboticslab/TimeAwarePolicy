@@ -1,16 +1,31 @@
 # Temporal representation, calibration and policy comparisons
 
-Run the commands from the repository root in the simulation environment described in the README. New checkpoints, per-episode data and summaries go to local paths. The commands below use Cube as an example. The experiment task keys are `cube` (FrankaCubeStack), `gmpour` (FrankaGmPour) and `cabinet` (FrankaCabinet).
-
-## Matched clocks, calibration and motion thresholds (S6–S11)
-
-Follow the [training workflow](training.md) through time-optimal refinement and calibration. Use the same time-optimal teacher, reference bank, training seed and update budget for both clocks. Set `TEACHER` to the time-optimal run directory, `STUDENT` to the matching temporal-input student run directory after embedding, and `BANK` to its calibrated `trajectories/init_configs.json`. Absolute paths work. Select the checkpoint index that exists in each run.
+Run the examples from the repository root after [installation](../README.md#installation).
+Set these shell variables before running any section. The examples use cube
+stacking (`cube`). The other task keys are `gmpour` for pouring and `cabinet`
+for drawer opening.
 
 ~~~bash
 TASK=FrankaCubeStack
-python_module=projects.TimeAwarePolicy.experiments
+python_module=projects.TimeAwarePolicy.experiments.temporal_comparisons
+~~~
+
+## Matched clocks, calibration and motion thresholds (S6–S11)
+
+Use the same time-optimal teacher, reference bank, seed, and update budget
+for both clocks. Set `TEACHER` to the time-optimal run directory and train
+the countdown student.
+
+~~~bash
 bash exec/TimeAwarePolicy/train/temporal_student.sh --task "$TASK" --checkpoint "$TEACHER" \
   --index_episode best_rew --physical-countdown --unclip_temporal
+~~~
+
+Set `STUDENT` to the resulting student run directory. After
+[calibration](training.md#temporal-calibration), set `BANK` to its
+`trajectories/init_configs.json`. Use the checkpoint index saved by each run.
+
+~~~bash
 bash exec/TimeAwarePolicy/train/time_aware.sh --task "$TASK" --checkpoint "$STUDENT" \
   --index_episode best --physical-countdown --unclip_temporal --threshold-rule linear \
   --reference_bank "$BANK" --num_updates 1500
@@ -18,7 +33,10 @@ bash exec/TimeAwarePolicy/train/time_aware.sh --task "$TASK" --checkpoint "$STUD
 
 For Full, omit `--physical-countdown` from both stages. Full observes the internal clock and commanded ratio. The countdown actor and critic observe physical time remaining and a constant ratio of one. The countdown rescales immediately when the command changes. Use 1,500 final-stage updates for the paired representation comparison on each task and an explicit `--episodeLength 3600` on Drawer.
 
-Set `POLICY` to a trained run's `checkpoints/eps_last`. Evaluate the two policies with identical seeds and reference banks. Each invocation scores the first episode from each of 2,000 held-out configurations and records the configuration fingerprint. The original stage schedule comes from the versioned stage-wise evaluation profile.
+Set `POLICY` to the trained run's `checkpoints/eps_last`. Evaluate both
+policies with the same seeds and reference bank. Each command scores one
+episode per held-out configuration (2,000 total) and records a hash of the
+configurations. The stage-wise command uses the schedule in the evaluation profile.
 
 ~~~bash
 for ratio in 0.05 0.10 0.15 0.2 0.5 1.0; do
@@ -48,7 +66,13 @@ For S9, `--horizon-seconds` is the evaluation cutoff in seconds (2,400 physics t
 
 ## PCN and joint training (S12–S13)
 
-Set `STUDENT_WEIGHT` to the temporal-input student's `checkpoints/eps_*` file from the staged training workflow. Start PCN and staged adaptation from the same student and use the same task bank. PCN has a 20-episode bootstrap, a 4,096-trajectory archive and up to 128 admissions per vectorized control step. It runs 1,500 updates of 32 steps with 16,384 environments. The replay fit uses 50 minibatches of 256 transitions per update. The ideal evaluation command requests success, zero timing error and zero accumulated motion cost.
+Set `STUDENT_WEIGHT` to the temporal-input student's `checkpoints/eps_*` file.
+Start PCN and the staged policy from the same student and use the same task
+reference bank. PCN starts with 20 completed episodes and keeps up to 4,096
+trajectories, adding up to 128 per vectorized control step. Train for 1,500
+updates of 32 steps in 16,384 environments. Each replay update uses 50
+minibatches of 256 transitions. At evaluation, the PCN target is success
+with zero timing error and zero cumulative motion cost.
 
 ~~~bash
 for seed in 123456 234567 345678; do
@@ -60,7 +84,11 @@ done
 
 Joint training starts with random weights. It applies dense task shaping, punctuality and the motion constraint from the first update. Successful fast-command trials update both reference estimates. The default budget is 4,500 updates. For staged controls, use the final time-aware training command with 1,500 updates per seed.
 
-For each saved PCN `pcn_last.pt` and each matched staged checkpoint, evaluate the three commands with mean actions and the native rolling-reset cadence. Use the same reference bank and task configuration. For the joint versus staged comparison use sampled actions and the four-tick evaluation cadence (omit `--mean-actions` and `--native-reset-cadence`). The Drawer joint and staged evaluation uses `--horizon 4200`.
+For PCN and its matched staged policy, use mean actions, the native reset
+timing, and the same reference bank. Set `PCN_CHECKPOINT` to the run's
+`pcn_last.pt` and `SEED` to its training seed. For joint training and its
+staged comparison, the evaluator defaults to sampled actions and four physics
+ticks per control interval. Use `--horizon 4200` for that comparison on Drawer.
 
 ~~~bash
 for ratio in 1.0 0.5 0.2; do
@@ -71,7 +99,9 @@ done
 python -m "$python_module.summarize" results/eval/pcn/cube/*/*
 ~~~
 
-Set `SEED` to the training seed of the checkpoint being evaluated. Use one directory per method, task, training seed and command. The summary weights commands equally within each seed and reports success SD across seeds. It pools timing errors over successful episodes and returns both SD and SE.
+Use one output directory per method, task, seed, and time ratio. The summary
+weights time ratios equally within each seed and reports success-rate SD
+across seeds. It reports timing-error SD and SE over successful episodes.
 
 ## Distillation into a shared policy (S14)
 

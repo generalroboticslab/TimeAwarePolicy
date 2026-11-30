@@ -57,12 +57,11 @@ class RealSenseCamera:
 
 
     def refresh_color_intrinsics(self, color_frame):
-        # The camera intrinsics are different with color and depth frames; It is safe to refresh them
         self.color_intrinsics = color_frame.profile.as_video_stream_profile().get_intrinsics()
         self.color_intrin_mat = np.array([[self.color_intrinsics.fx, 0, self.color_intrinsics.ppx],
                                           [0, self.color_intrinsics.fy, self.color_intrinsics.ppy],
                                           [0, 0, 1]])
-        self.distortion_coef = np.array(self.color_intrinsics.coeffs) # All 0 seems
+        self.distortion_coef = np.array(self.color_intrinsics.coeffs)
 
     
     def refresh_depth_intrinsics(self, depth_frame):
@@ -89,9 +88,8 @@ class RealSenseCamera:
             for f in self.filter_group:
                 depth_frame = f.process(depth_frame)
             depth_img = np.asanyarray(depth_frame.get_data())
-            # Why the depth image is (320, 240) while the color image is (640, 480)?
-            # After resize, we can not use the original depth intrinsics to calculate the 3D points, need to adjust intrinsics using adjust_intrinsics
-            depth_img = cv2.resize(depth_img, (color_img.shape[1], color_img.shape[0])) # Resize depth image to match color image
+            # Use intrinsics at the resized resolution when projecting depth to 3D.
+            depth_img = cv2.resize(depth_img, (color_img.shape[1], color_img.shape[0]))
 
             # Convert depth to m
             if convert2m:
@@ -106,11 +104,10 @@ class RealSenseCamera:
 
     def get_pc_from_rgbd(self, color_img, depth_img, min_depth=0., visual=False):
         assert self.aligner is not None, \
-             "Color and depth images are not aligned! We currently do not support point cloud generation without alignment. Please specify color_align=True"
+             "Set color_align=True to generate a point cloud from aligned color and depth images."
         color_intrin = self.color_intrinsics
-        depth_intrin = color_intrin # We align the depth image to the color image so the intrinsics are the same
+        depth_intrin = color_intrin  # Depth is aligned to the color frame.
 
-        # Correctly assign width and height
         height, width = depth_img.shape
 
         # Generate meshgrid for matrix operations

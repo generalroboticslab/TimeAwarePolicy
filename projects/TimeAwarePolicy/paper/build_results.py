@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Complete the final three-task paper result package from real stored data.
-
-This script never edits the manuscript.  It builds manuscript-styled training
-    curves, scalar tables, and paired stagewise-stability panels.
+"""Build training curves, evaluation tables, and paired stage-wise stability plots.
 """
 
 from __future__ import annotations
@@ -142,7 +139,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--profile", type=Path, default=DEFAULT_PROFILE,
-        help="Versioned input profile for the available final-result package.",
+        help="JSON profile specifying the input files.",
     )
     parser.add_argument(
         "--output-dir",
@@ -153,7 +150,7 @@ def main(argv=None) -> None:
         "--review-cube-dir",
         type=Path,
         default=None,
-        help="Historical Cube campaign directory used by the time-optimal curves.",
+        help="Folder containing Cube training logs and analysis/run_summary.csv.",
     )
     parser.add_argument(
         "--include-stagewise-stability",

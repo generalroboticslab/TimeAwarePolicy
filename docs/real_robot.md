@@ -1,10 +1,8 @@
 # Real-robot deployment
 
-The `real_robot/` package is a maintained part of this release. It contains
-the RealSense interface, ArUco-based task state estimators, optional video and
-audio recording, the hardware evaluation lifecycle, and the ZMQ client used by
-the Franka controller. Hardware dependencies remain lazy and these files are
-not required for simulation-only training or evaluation.
+Use `real_robot/` to evaluate a policy on the Franka arm. It estimates task
+state from RealSense images and ArUco markers, sends commands to the Franka
+controller over ZMQ, and optionally records video and audio.
 
 ## Hardware and software prerequisites
 
@@ -28,9 +26,7 @@ pip install -r requirements-real.txt --no-cache-dir
 bash tests/release/check.sh --real-robot
 ~~~
 
-The dependency check verifies imports and the OpenCV ArUco module. It cannot
-verify camera permissions, calibration, network reachability, robot limits, or
-the external Franka controller stack.
+The dependency check verifies Python imports and OpenCV ArUco support.
 
 ## Controller protocol
 
@@ -40,17 +36,14 @@ the external Franka controller stack.
   most recent robot state;
 - a publisher on `--controller_pub_port` (default 5556) for control commands.
 
-The controller host must be supplied explicitly with `--controller_ip`; no
-institution-specific address is embedded in the public code. The external
-controller must use the same Python-object message schema expected by
-`FrankaClient` and the task environment.
+Set `--controller_ip` to the host running the Franka controller. The controller
+must use the Python-object message schema expected by `FrankaClient` and the
+task environment.
 
 Python-object ZMQ messages use pickle serialization. Deserializing messages
 from an untrusted sender can execute arbitrary code, so this protocol must only
 be used with the intended controller on a trusted, isolated network. Do not
-expose either controller port to the public internet or an untrusted LAN. A
-future protocol change must update both this client and the external controller
-to use authenticated, schema-validated messages.
+expose either controller port to the public internet or an untrusted LAN.
 
 ## Calibration and observation-only check
 

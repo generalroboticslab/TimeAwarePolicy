@@ -14,14 +14,6 @@ from core.common.tf_numpy import tf_inverse as tf_inverse_np, tf_combine as tf_c
 
 class FrankaGmPour(VecTask):
     def __init__(self, cfg, rl_device, sim_device, graphics_device_id, headless, virtual_screen_capture, force_render):
-        """
-        If you want to add a new environment, you need to: 
-        1) add the class in the IsaacGymEnvs/isaacgymenvs/tasks/__init__.py; 
-        2) Add yaml in the IsaacGymEnvs/isaacgymenvs/cfg/task with name ENVNAME 
-        3) Add yaml in the IsaacGymEnvs/isaacgymenvs/cfg/train with name ENVNAMEPPO
-
-        Remeber, when you create a new urdf, the inertial part of each link is strictly required. Otherwise, the simulation will not work!!!
-        """
         self.cfg = cfg
 
         # Custom
@@ -172,14 +164,12 @@ class FrankaGmPour(VecTask):
         # cup_opts.vhacd_enabled = True # If using mesh urdf with holes, vhacd is required
         cup_opts.collapse_fixed_joints = True
         cup_opts.fix_base_link = False
-        # Not sure about how much effect will apply on using mesh materials or not
         cup_opts.use_mesh_materials = True
 
         cup_assets = []
         for cup_asset_fpath in [cupA_asset_fpath, cupB_asset_fpath]:
             cup_asset = self.gym.load_asset(self.sim, asset_root, cup_asset_fpath, cup_opts)
             cup_props = self.gym.get_asset_rigid_shape_properties(cup_asset)[0]
-            # Not sure about how much effect will apply on the contact_offset and rest_offset and why thickness matters
             cup_props.friction = 1.0
             cup_props.contact_offset = -1
             cup_props.thickness = 0.001
@@ -196,10 +186,9 @@ class FrankaGmPour(VecTask):
         gm_opts = gymapi.AssetOptions()
         gm_opts.density = 2000
         gm_asset = self.gym.create_sphere(self.sim, gm_r, gm_opts)
-        # Watch out the default gm_prop.contact_offset is -1! While the new prop_group is 0
+        # Preserve the sphere asset's contact offset when updating its shape properties.
         gm_prop = self.gym.get_asset_rigid_shape_properties(gm_asset)[0]
         gm_prop.restitution = 0.02
-        # Not sure about the contact_offset and rest_offset affects or not
         gm_prop.thickness = 0.001
         self.gym.set_asset_rigid_shape_properties(gm_asset, [gm_prop])
 
@@ -338,7 +327,7 @@ class FrankaGmPour(VecTask):
         self._franka_state = self._root_state[:, franka_handle, :]
         self._cupA_state = self._root_state[:, self._cupA_id, :]
         self._cupB_state = self._root_state[:, self._cupB_id, :]
-        # Watch out the advanced indexing or slicing. A list of ids will return a copy tensor!
+        # A contiguous slice shares storage with the simulator state tensor.
         self._gm_states = self._root_state[:, self._gm_ids[0]:self._gm_ids[-1]+1, :]
         # Initialize states
         cupA_size = to_torch([self.cupA_r*2, self.cupA_h, self.cup_thickness], device=self.device).expand(self.num_envs, 3)
@@ -417,12 +406,8 @@ class FrankaGmPour(VecTask):
 
 
     def _update_diff_states(self, real=False):
-        # TODO: convert to the rim velocity
-        # r2cupA_linvel = self.vec2frankaBase(self._cupA_state[:, 7:10])
-        # r2cupB_linvel = self.vec2frankaBase(self._cupB_state[:, 7:10])
-
         states, prev_states = self.get_states_dict(real=real)
-        # We use position to compute the linear velocity instead of directly using the linear velocity in isaacgym
+        # Estimate cup velocities from successive positions.
         r2cupA_pos = states["cupA_pos"]
         r2cupB_pos = states["cupB_pos"]
         prev_r2cupA_pos = prev_states["cupA_pos"] if "cupA_pos" in prev_states else r2cupA_pos
@@ -468,7 +453,7 @@ class FrankaGmPour(VecTask):
 
     def compute_task_reward(self):
         """
-        Watch out! All states info are in the robot base frame!
+        Task poses are expressed in the robot base frame.
         """
         cfg = self.cfg
         states = self.states
@@ -490,12 +475,8 @@ class FrankaGmPour(VecTask):
         cupB_linacc_norm = states["cupB_linacc_norm"].flatten()
         table_contact_forces_norm = torch.norm(states["table_contact_forces"], dim=-1)
 
-        # Why we need to design reward for grasping:
-        # We want to provide guidance and avoid some the reward hacking behavior. The grasp is serving for the whole task success instead of just "grasp". 
-        # We can not constrain the exact grasp pose because it might do damage to the later execution. 
-        # Instead, we are doing rl to let the policy decide which grasp pose is the best one for the task.
-
-        # We compute the minimum distance between the gripper and the cupA as long as one is inside and the other one is outside
+        # Shape the approach reward using distance to the source cup's grasp point
+        # and whether the gripper is closing within 2 cm of it.
         d = torch.norm(self.states["cupA_graspmid_pos"] - self.states["eef_pos"], dim=-1)
         d_lf = torch.norm(states["cupA_graspmid_pos"] - states["eef_lf_pos"], dim=-1)
         d_rf = torch.norm(states["cupA_graspmid_pos"] - states["eef_rf_pos"], dim=-1)
@@ -505,16 +486,7 @@ class FrankaGmPour(VecTask):
                              0.5 * is_gripper_closing * is_gripepr_approaching + \
                              0.5 * ~is_gripper_closing * ~is_gripepr_approaching)
         
-        # Alignment reward bonus (Watchout normalization!!): 
-        # direction_v = normalize(states["cupA_grasplf_pos"] - states["cupA_grasprf_pos"])
-        # gripper_v = normalize(states["eef_rf_pos"] - states["eef_lf_pos"])
-        # # # The angle between the gripper and the cupA should be close to 90. The dot product should be close to 0
-        # ori_dist = batch_dot(direction_v, gripper_v).abs()
-        # ori_reward = 0.2 * ori_dist
-        # dist_reward = (dist_reward + ori_reward) / 1.2
-
-        # reward for lifting cupA; Remember that the frame of cupA is already at the bottom!
-        # All height is relative to the table surface
+        # Measure lift from the table surface to the source cup base.
         cupA_bot_height = states["cupA_pos"][:, 2] - self.franka2ws_surface_height
         cupA_rim_height = states["cupA_rimpos"][:, 2] - self.franka2ws_surface_height
         cupA_height = torch.where(cupA_bot_height <= cupA_rim_height, cupA_bot_height, cupA_rim_height) # The minimum height of the cupA
@@ -636,7 +608,7 @@ class FrankaGmPour(VecTask):
                 self._init_cupB_state[new_cfg_env_ids] = self._apply_cube_state_noise(self.env_configs["cupB_state"][config_index].clone(), new_cfg_env_ids) \
                                                            if (self.training and self.cfg.get("add_cube_noise", False)) else self.env_configs["cupB_state"][config_index].clone()
                 init_fk_pos = self.env_configs["franka_state"][config_index].clone()
-                self._init_gms_state[new_cfg_env_ids] = self._sample_gms_state(new_cfg_env_ids) # We do not change the init gms state
+                self._init_gms_state[new_cfg_env_ids] = self._sample_gms_state(new_cfg_env_ids)
             else:
                 # Update brand new cube states (self._init_cube_state is inside the function)
                 self._init_cupA_state[new_cfg_env_ids] = self._reset_init_cube_state("cupA", 
@@ -690,7 +662,6 @@ class FrankaGmPour(VecTask):
         self._qd[env_ids, :] = torch.zeros_like(self._qd[env_ids])
 
         # Set any position control to the current position, and any vel / effort control to be 0
-        # NOTE: Task takes care of actually propagating these controls in sim using the SimActions API
         self._pos_control[env_ids, :] = self.fk_init_dof[env_ids, :]
         self._effort_control[env_ids, :] = torch.zeros_like(self.fk_init_dof[env_ids, :])
 
@@ -725,7 +696,7 @@ class FrankaGmPour(VecTask):
         if self.is_ready_to_record(new_cfg_env_ids):
             self.record_init_configs(new_cfg_env_ids)
 
-        # Need one step to refresh the dof states; Otherwise, the states (such as eef pose) will be outdated
+        # Advance physics once so joint states and the end-effector pose reflect the reset.
         self.gym.simulate(self.sim)
         if self.device == 'cpu':
             self.gym.fetch_results(self.sim, True)
@@ -750,7 +721,7 @@ class FrankaGmPour(VecTask):
                                                      gymtorch.unwrap_tensor(self._root_state),
                                                      gymtorch.unwrap_tensor(multi_obj_ids), 
                                                      len(multi_obj_ids))
-        # Need one step to refresh the dof states; Otherwise, the states (such as eef pose) will be outdated
+        # Advance physics once so joint states and the end-effector pose reflect the reset.
         self.gym.simulate(self.sim)
         if self.device == 'cpu':
             self.gym.fetch_results(self.sim, True)
@@ -819,7 +790,7 @@ class FrankaGmPour(VecTask):
     #####################################################################
     def _sample_gms_state(self, env_ids):
         gms_state = torch.zeros(len(env_ids), self.num_gms, 13, device=self.device)
-        # Remeber to set orientation to 1.0 (it will not show error but will make the object disappear)
+        # Initialize each particle with the identity quaternion.
         gms_state[:, :, 6] = 1.0
         # # Randomly initialize the gms state into the cupA (no collision)
         cupA_state = self._init_cupA_state[env_ids]
@@ -869,8 +840,7 @@ class FrankaGmPour(VecTask):
             # Generate random positions in cylindrical coordinates
             r = torch.sqrt(torch.rand((num_spheres,), device=device)) * effective_radius  # Random radius
             theta = torch.rand((num_spheres,), device=device) * 2 * torch.pi  # Random angle
-            # Give a large range for z to avoid the sphere being too close to the bottom and seems good for gm initialization
-            z = 5 * torch.rand((num_spheres,), device=device) * effective_height  # Sample within the effective height
+            z = 5 * torch.rand((num_spheres,), device=device) * effective_height
             
             # Convert cylindrical coordinates to Cartesian (x, y, z)
             x = r * torch.cos(theta)
@@ -1278,11 +1248,3 @@ class FrankaGmPour(VecTask):
     
     def _time_related_state_names(self):
         return ["cupA_pos", "cupB_pos", "q"]
-
-
-#####################################################################
-###=========================jit functions=========================###
-#####################################################################
-# Weird error, the torch.jit.script with rewards seem introduce cycling tensor and introducing gpu memory leak problem
-# rewards can not be memorized in any way such as self.rew_buf = rewards, or reward_buf[step] = rewards ... Weird, only to rewards
-# However, the rl_games can bypass this problem and keeps using torch.jit.script. Fix later

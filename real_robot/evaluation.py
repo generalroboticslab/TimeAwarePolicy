@@ -34,7 +34,7 @@ class RealRobotEvaluationMixin:
         elif self.args.task_name == "FrankaCabinet":
             state_estimator = DrawerHandlePoseEstimator(cam_ext_path=self.args.cam_ext_path)
         else:
-            raise Exception("Not implemented yet")
+            raise Exception(f"No real-robot pose estimator for task {self.args.task_name!r}")
 
         # Validate controller
         assert self.envs.cur_dr_params["controller"]["max_vel_subtract"] >= 0.7

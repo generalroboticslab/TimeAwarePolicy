@@ -1,6 +1,4 @@
-"""Simulator-independent task success and failure semantics.
-
-Defaults define the public manuscript-aligned task protocol.
+"""Task success criteria and dense-reward settings.
 """
 
 
@@ -28,7 +26,7 @@ def apply_no_dense_reward_semantics(
 
 
 def cube_gripper_clearance(config):
-    """Return explicit Cube clearance, defaulting to the manuscript's 5 cm."""
+    """Return the gripper clearance for Cube success in meters (default 0.05)."""
     legacy_override = config.get("away_dist")
     if legacy_override is not None:
         return float(legacy_override)

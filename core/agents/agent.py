@@ -111,7 +111,7 @@ class Agent(nn.Module):
     
 
     def get_cost_value(self, x):
-        ### ! We use x after the preprocess ###
+        # x contains preprocessed critic inputs.
         value_c = torch.cat([self.critic_t(x), self.critic_inst(x)], dim=-1) if self.use_cost else torch.zeros(x.shape[0], 2, device=self.device)
         return value_c
 
@@ -215,7 +215,6 @@ class Agent(nn.Module):
                 self.set_mode('eval')
             else:
                 self.set_mode('train')
-                # Do we need to reset the actor_logstd here?
             
             if getattr(self.args, 'freeze', False):
                 # freeze the model parameters apart from the last layer
@@ -283,7 +282,7 @@ class BetaAgent(Agent):
             probs = Beta(action_alpha, action_beta)
             action = probs.mean if self.deterministic else probs.rsample()
 
-            logprob = probs.log_prob(action).sum(-1) # action logprob; we do not compute per action grad but treat action as a whole
+            logprob = probs.log_prob(action).sum(-1)  # Joint log probability across action dimensions.
 
             self.actor.zero_grad(set_to_none=True)
             if obs.grad is not None:
@@ -377,7 +376,7 @@ class SquashedNormalAgent(Agent):
         return logprob.sum(1, keepdim=True)
 
 
-    def squashed_entropy(self, normal, num_samples=20000): # This seems not very good in on-policy rl training
+    def squashed_entropy(self, normal, num_samples=20000):
         """Monte Carlo approximation of the entropy."""
         samples = normal.sample((num_samples,))
         log_prob = self.squashed_logprob(normal, samples)
@@ -457,7 +456,7 @@ class LSTMAgent(Agent):
                 ),
             )
             new_ft.append(ft)
-        # Why flatten: same as the observation flatten in ppo_training.py. To align the observation
+        # Flatten time and batch in the same order as the rollout observations.
         new_ft = torch.flatten(torch.cat(new_ft), start_dim=0, end_dim=1)
         return new_ft, lstm_state
 
@@ -525,8 +524,6 @@ def save_checkpoint(model, folder_path, ckpt_name="rew_eps", suffix="", ckpt_pat
         ckpt_path = "{}/{}_{}".format(folder_path, ckpt_name, suffix)
     if verbose:
         print('Saving models to {}'.format(ckpt_path))
-    # Don't save the pc_extractor; we have weights offline
-    # filtered_state_dict = {k: v for k, v in self.state_dict().items() if 'pc_extractor' not in k}
     filtered_state_dict = {k: v for k, v in model.state_dict().items()}
     torch.save(filtered_state_dict, ckpt_path)
 

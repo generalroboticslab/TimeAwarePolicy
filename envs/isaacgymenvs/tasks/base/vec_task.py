@@ -123,7 +123,7 @@ class Env(ABC):
             actions: actions to apply
         Returns:
             Observations, rewards, resets, info
-            Observations are dict of observations (currently only one member called 'obs')
+            The observation dictionary includes actor observations and critic states.
         """
 
     @abc.abstractmethod
@@ -256,7 +256,6 @@ class VecTask(Env):
     def set_viewer(self):
         """Create the viewer."""
 
-        # todo: read from config
         self.enable_viewer_sync = True
         self.viewer = None
         self.camera = None
@@ -448,7 +447,6 @@ class VecTask(Env):
 
     def post_physics_step(self):
         """Compute reward and observations, reset any environments that require it."""
-        # Reset envs and apply initial states MUST after refresh because refresh will overwrite the states to the stale one which has been reset
         env_ids = self.reset_buf.nonzero(as_tuple=False).squeeze(-1)
         success_env_ids = self.success_buf.nonzero(as_tuple=False).squeeze(-1)
         if len(env_ids) > 0 and not self.cfg.get("real_robot", False):
@@ -466,8 +464,7 @@ class VecTask(Env):
             if self.device == "cpu":
                 self.gym.fetch_results(self.sim, True)
 
-        # Refresh states usually should be after recording the previous states and before resetting the envs (setter function)! 
-        # However, we include an extra simulate step in reset to make sure the states are updated.
+        # reset_idx advances physics before the state tensors are refreshed.
         self._refresh()
 
         self.compute_observations(reset_ids=env_ids)
@@ -489,7 +486,7 @@ class VecTask(Env):
             actions: actions to apply
         Returns:
             Observations, rewards, resets, info
-            Observations are dict of observations (currently only one member called 'obs')
+            The observation dictionary includes actor observations and critic states.
         """
 
         # randomize actions
@@ -622,8 +619,7 @@ class VecTask(Env):
                 # This synchronizes the physics simulation with the rendering rate.
                 self.gym.sync_frame_time(self.sim)
 
-                # it seems like in some cases sync_frame_time still results in higher-than-realtime framerate
-                # this code will slow down the rendering to real time
+                # Cap the viewer frame rate after synchronizing with the simulator.
                 now = time.perf_counter()
                 delta = now - self.last_frame_time
                 if self.render_fps < 0:
@@ -1046,7 +1042,6 @@ class VecTask(Env):
         franka_asset = self.gym.load_asset(self.sim, asset_root, franka_asset_file, asset_options)
 
         if self.control_type == "osc":
-            # If no franka passive damping 0, the arm will keep oscilating, does not know why. We use 10 if using impedance control
             arm_stiffness, arm_damping = 0, 0
             franka_dof_stiffness = to_torch([*[arm_stiffness]*7, 5000., 5000.], dtype=torch.float, device=self.device)
             franka_dof_damping = to_torch([*[arm_damping]*7, 1.0e2, 1.0e2], dtype=torch.float, device=self.device)
@@ -1080,9 +1075,6 @@ class VecTask(Env):
                 franka_dof_props['stiffness'][i] = 7000.0
                 franka_dof_props['damping'][i] = 50.0
 
-            # Constrain the gripper velocity to be 0.053 m/s (1.5s required for 0.08m open/close)
-            # IsaacGym Bug: Setting the gripper velocity will affect other dofs instead of just the gripper!
-            # franka_dof_props['velocity'][i] = 0.053 if i > 6 else franka_dof_props['velocity'][i]
             self.franka_dof_lower_limits.append(franka_dof_props['lower'][i])
             self.franka_dof_upper_limits.append(franka_dof_props['upper'][i])
             self._franka_velocity_limits.append(franka_dof_props['velocity'][i])
@@ -1093,7 +1085,7 @@ class VecTask(Env):
         self._franka_velocity_limits = to_torch(self._franka_velocity_limits, device=self.device)
         self._real_franka_velocity_limits = self._franka_velocity_limits.clone()
         self._franka_effort_limits = to_torch(self._franka_effort_limits, device=self.device)
-        # We manually set the effort limits to be 2 for the first 7 dofs to prevent the robot from moving too fast
+        # Apply the configured torque limits to the seven arm joints.
         if self.cfg.get("torque_limits", None) is not None:
             self._franka_effort_limits[:7] = self.cfg.get("torque_limits")
             franka_dof_props['effort'][:7] = self.cfg.get("torque_limits")
@@ -1211,11 +1203,11 @@ class VecTask(Env):
             # pos/dof in meters, quat in radians
             "eef_pos": [0., 0.01], # in all directions
             "eef_quat": [0., np.pi / 60], # 3 degrees
-            "q_gripper": [0., 0.005], # 1cm in dof
+            "q_gripper": [0., 0.005],
             "q": [0., np.pi / 60], # 3 degrees
 
             # Action
-            "action": [0., 0.1], # we do not apply noise to the action
+            "action": [0., 0.1],
 
             # Controller
             "inertial_mat": [0., 0.1], # 10% of the value (OSC only)
@@ -1471,10 +1463,10 @@ class VecTask(Env):
                 self.config_ids = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
                 self.config_ids[:self.num_configs] = torch.arange(self.num_configs, device=self.device, dtype=torch.long)
                 if self.cfg.get("target_success_eps", 0) != self.num_configs:
-                    print(f"**************\n"
-                          f"WARNING: target_success_eps ({self.cfg['target_success_eps']}) is indifferent with the number of initial configurations ({self.num_configs})."
-                          f"We will only use the number of initial configurations ({self.num_configs}).\n"
-                          f"**************")
+                    print(
+                        f"Updating {self.num_configs} reference configurations "
+                        f"(target_success_eps={self.cfg['target_success_eps']})."
+                    )
                     
             # Episode time check
             if self.ratio_range is not None:
@@ -1552,13 +1544,9 @@ class VecTask(Env):
         init_t2e = self.env_configs["time_used"][neighbor_indices].mean(dim=1)
         init_limvel = self.env_configs["max_linvel"][neighbor_indices].mean(dim=1)
         if self.cfg.get("capture_reference", False):
-            from projects.TimeAwarePolicy.experiments.instrumentation import capture_reference
+            from projects.TimeAwarePolicy.experiments.temporal_comparisons.instrumentation import capture_reference
             init_t2e = capture_reference(self, env_ids, task_config, init_t2e, neighbor_indices)
-        # Match the fixed-configuration path in ``_reset_timeaware_states``:
-        # a requested real-time goal defines the average temporal-control
-        # ratio from the freshly estimated T_min.  The task reset samples the
-        # fresh state after the generic reset has run, so this cannot be done
-        # earlier when ``config_index`` is intentionally None.
+        # A fresh configuration gets its time ratio once its minimum time is estimated.
         if self.goal_time is not None:
             self.time_ratio_buf[env_ids] = init_t2e / self.goal_time
         self._init_t2ebuf_linvelbuf(init_t2e, init_limvel, env_ids)
@@ -1586,7 +1574,7 @@ class VecTask(Env):
             
                     
     def argument_related(self):
-        self.save_threshold = self.cfg.get("save_threshold", 10) # 100 successful trials for one configuration to save such configuration
+        self.save_threshold = self.cfg.get("save_threshold", 10)  # Successful trials required to retain one configuration.
         self.success_counts = torch.ones(self.num_envs, device=self.device) * self.save_threshold # reset all envs at the beginning
         self.failure_counts = torch.zeros(self.num_envs, device=self.device)
         self.num_episodes = 0 # count the number of episodes
@@ -1661,7 +1649,7 @@ class VecTask(Env):
 
 
     def _warmup_env(self):
-        # Reset all environments twice (isaacgym bug; the set_dof_position_target_tensor_indexed at the beginning needs to run twice for properly work)
+        # Apply the indexed joint targets twice during initialization.
         for _ in range(2):
             self.reset_idx(self.all_env_ids)
 
@@ -1802,9 +1790,6 @@ class VecTask(Env):
 
     
     def _update_timeaware_states(self, real=False):
-        # When the env is reset, the root/dof state can be imediately updated if using "set". 
-        # However the eef pose will not be updated since it is not directly set, introducing idle states.
-        # The best way is to use extra step simulation after the reset.
         states, prev_states = self.get_states_dict(real=real)
         running_env_index = self.continuous_check_buf==0 # We do not update any time during the continuous checking
         self.time_cur_buf[running_env_index] += self.ctrl_dt
@@ -1829,7 +1814,7 @@ class VecTask(Env):
             "sce_linvel": self.sce_linvel_buf,
             "max_linvel": self.max_linvel_buf,
             "lim_linvel": self.linvel_max_gt,
-            # Acc (All 0 for now; did not used and update)
+            # Acceleration channel (zero-filled).
             "sce_linacc": self.sce_linacc_buf
         }
         
@@ -2071,9 +2056,7 @@ class VecTask(Env):
         eps_time_diff[success_flag] = real_time_to_end[success_flag]
         abs_eps_time_diff = torch.abs(eps_time_diff)
         if self.ratio_range is None:
-            # Both explicit formulations replace the sparse success reward.
-            # The legacy additive formulation remains available for checkpoint
-            # reproduction when neither option is enabled.
+            # The two terminal reward options replace the success reward. The default adds a time bonus.
             if cfg.get("paper_time_optimal_reward", False):
                 if reward_settings["r_epstime_scale"] > 0:
                     paper_reward = paper_time_optimal_terminal_reward(
@@ -2299,7 +2282,7 @@ class VecTask(Env):
     
     
     def record_post_config(self, success_ids):
-        if "init_configs" not in self.extras: # Maybe warmup stage
+        if "init_configs" not in self.extras:
             return
         if self.cfg.get("paired_stage_eval", False):
             success_ids = success_ids[~self.paired_terminal_recorded[success_ids]]
@@ -2341,7 +2324,6 @@ class VecTask(Env):
         actions = actions.to(self.device)
             
         if self.cfg.get("meta_rl", False):
-            # TODO: add meta-rl support still working on it
             # Convert beta [0, 1] action to [-1, 1]
             actions = actions * 2.0 - 1.0
             cur_obs = self.obs_dict["obs"]
@@ -2413,7 +2395,7 @@ class VecTask(Env):
             # find the different idx with the current gripper mode
             diff_idx = (cur_gripper_mode_temp != self._gripper_mode_temp[gripper_ctrl_idx])
             diff_ids = gripper_ctrl_ids[diff_idx]
-            # If the gripper mode is changed, we need to reset the delay timer. For ids we can not use .any()!!
+            # Restart the delay for each gripper that changed mode, including environment 0.
             if len(diff_ids)>0:
                 delay_time = self.cur_dr_params["controller"]["gripper_delay"] + \
                              torch_rand_float(-1, 1, (len(diff_ids), 1), device=self.device) * self.cur_dr_params["noise"]["gripper_delay"]
@@ -2856,7 +2838,6 @@ class VecTask(Env):
 
     def _update_states_real(self, state_estimator, franka_arm, max_trials, reset_ids=[]):
         # Update the states that require the computation from both current states and previous states
-        # TODO: make all states to torch at the beginning since we finally need all states to be torch (at least one transfer)
         obj_states, arm_states = self._get_states_with_retry(
             state_estimator, franka_arm, max_trials
         )
@@ -3120,9 +3101,9 @@ class VecTask(Env):
                     success = True
                     break
         # Make sure we succeeded at sampling
-        assert success, "Sampling cube locations was unsuccessful! ):"
+        assert success, "Could not sample collision-free cube locations."
 
-        # Sample rotation value (Only rotating around z axis!! Watch out the evaluation!)
+        # Randomize yaw about the world z-axis.
         if self.cur_dr_params["spatial"][f"{cube_name}_quat"] > 0:
             aa_rot = torch.zeros(num_resets, 3, device=self.device)
             aa_rot[:, 2] = self.cur_dr_params["spatial"][f"{cube_name}_quat"] * 2.0 * (torch.rand(num_resets, device=self.device) - 0.5)
@@ -3134,7 +3115,7 @@ class VecTask(Env):
     
     def _reset_timeaware_states(self, new_cfg_env_ids, config_index):
         if self.cfg.get("joint_reference") and self.training:
-            from projects.TimeAwarePolicy.experiments.protocol import OnlineReference
+            from projects.TimeAwarePolicy.experiments.temporal_comparisons.protocol import OnlineReference
             if not hasattr(self, "online_reference"):
                 self.online_reference = OnlineReference(self.max_eps_time)
             ids = new_cfg_env_ids
@@ -3263,8 +3244,7 @@ class VecTask(Env):
 
     
     def _update_props(self, env_ids):
-        print(f"Warning: _update_props is not implemented. Please implement it if needed.")
-        pass
+        """Override for tasks that update actor properties at reset."""
     
 
     def extract_features(self, config, state_names) -> np.ndarray:
@@ -3457,13 +3437,12 @@ def is_in_cup(gms_pos, cup_pos, cup_rimpos, cup_size):
     Output:
         in_cup: (num_envs, num_gms)
     """
-    # Check if the gms is in the cup; We need to consider the cup's orientation!
-    # Project the gms_pos to the connection line between the cup's bottom and top
+    # Project the particles onto the axis from the cup base to its rim.
     cup_radius, cup_height, cup_thickness = cup_size[:, 0]/2, cup_size[:, 1], cup_size[:, 2]
     if gms_pos.dim() == 2: # gripper pos is in (num_envs, 3)
         gms_pos = gms_pos.unsqueeze(1)
     _, dist, p_scale = project_point_on_segment(cup_pos, cup_rimpos, gms_pos)
-    # dist is in (num_envs, num_gms); cup_radius - cup_thickness should also be in (num_envs, 1) to avoid weird broadcasting
+    # Broadcast each cup radius across its particles.
     in_radius = dist <= (cup_radius - cup_thickness).unsqueeze(-1)
     in_height = (0 <= p_scale) & (p_scale <= 1)
     

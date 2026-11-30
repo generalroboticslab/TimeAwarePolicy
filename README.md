@@ -8,10 +8,9 @@
 
 <img src="web_assets/teaser.gif" width="800" alt="Time-aware manipulation examples">
 
-This repository contains the implementation and paper artifacts for
-Time-Aware Policy Learning. It includes three Isaac Gym tasks, the PPO-family
-training code, N-P3O/PPO-Lagrangian/CPO variants, strict evaluation utilities,
-paper checkpoints, and real-robot interfaces.
+Train and evaluate time-aware policies for cube stacking, granular-media
+pouring, and drawer opening. The repository includes simulation environments,
+trained policies, and code for real-robot deployment.
 
 ## Requirements
 
@@ -80,20 +79,19 @@ Use the up/down arrow keys to increase/decrease the time ratio by 0.1.
 
 ## Training
 
-Training has four executable stages:
+Training has four stages:
 
 1. learn a task policy;
 2. fine-tune a time-optimal policy;
 3. distill it into a policy with temporal inputs;
 4. optimize the time-aware CMDP objective.
 
-See [docs/training.md](docs/training.md#training-protocol) for copy-paste
-commands and the task-specific horizons.
+For commands and task-specific horizons, see the [training guide](docs/training.md#training-protocol).
 
 ## Evaluation
 
-Strict evaluation reports task success and metrics conditioned on successful
-episodes. See the [evaluation commands and metric definitions](docs/evaluation.md).
+Strict evaluation reports success over all rollouts and timing and instability
+over successful rollouts. See the [evaluation commands and metrics](docs/evaluation.md).
 
 For the bundled policies and the settings used in evaluation, see the
 [checkpoint inventory](docs/checkpoints.md) and [reproducibility guide](docs/reproducibility.md).
@@ -105,11 +103,9 @@ configurations. Set the shell variables shown in each command before running it.
 
 #### Initializer-quality sensitivity
 
-Train one common initial policy per task, strictly evaluate its saved
-candidates, and collect the selected Q40/Q60/Q80/Q95 checkpoints in one
-initializer checkpoint set. Reuse this same set for every fine-tuning seed.
-Start from the initial-policy command in the training guide and enable
-candidate capture:
+Train one initial policy per task. Evaluate its saved checkpoints on held-out
+configurations and select four with success rates closest to 40%, 60%, 80%,
+and 95%. Use the same four checkpoints for every fine-tuning seed.
 
 ~~~bash
 bash exec/TimeAwarePolicy/train/initial_policy.sh \
@@ -122,10 +118,8 @@ bash exec/TimeAwarePolicy/train/initializer_quality.sh \
   --execute
 ~~~
 
-Without `--execute`, the command only prints the strict-evaluation commands it
-would run. With `--execute`, it runs those evaluations, records the measured
-held-out success, and creates the initializer checkpoint set. This set is
-different from the temporal calibration set created later.
+`--execute` runs the evaluations and saves the selected checkpoints and their
+measured success rates. Omit it to preview the commands.
 
 Launch matched time-optimal refinements by setting `QUALITY` and `SEED` for
 each run:
@@ -140,10 +134,9 @@ bash exec/TimeAwarePolicy/train/time_optimal.sh \
 
 #### CMDP solver comparison
 
-Assume the temporal-input student, its fixed 1,000-configuration calibration
-set, and the N-P3O validation baseline have already been produced. Hold those
-inputs and all training settings fixed. Set `TASK`, `TEMPORAL_STUDENT`,
-`METHOD`, and `SEED` before running:
+Compare N-P3O, PPO-Lagrangian, and CPO using the same temporal-input student,
+1,000-configuration calibration set, seeds, and training settings. Set
+`METHOD` to `np3o`, `ppo_lagrangian`, or `cpo`.
 
 ~~~bash
 bash exec/TimeAwarePolicy/train/time_aware.sh \
@@ -154,7 +147,8 @@ bash exec/TimeAwarePolicy/train/time_aware.sh \
 
 #### Temporal policy comparisons
 
-The [temporal experiments guide](docs/temporal_experiments.md) gives runnable training and evaluation protocols for the physical countdown, calibration and threshold ablations, continuous-action PCN, joint training, and shared-policy distillation.
+For clock representations, calibration, motion thresholds, PCN, joint training,
+and shared-policy distillation, see the [temporal comparisons guide](docs/temporal_experiments.md).
 
 ## Results and plotting
 
@@ -164,8 +158,8 @@ Versioned paper-result inputs live in `projects/TimeAwarePolicy/paper/configs/`.
 For instructions to verify the inputs and generate paper figures, see the
 [results guide](docs/results.md).
 
-Generate individual, seed-aggregate, and overview curves from a campaign
-status/log snapshot with:
+To plot training curves, pass the results folder containing `status.json` and
+the run logs to `--campaign-dir`.
 
 ~~~bash
 bash exec/TimeAwarePolicy/plot/run.sh training-curves \
@@ -192,28 +186,33 @@ bash tests/release/smoke.sh \
 
 ## Repository layout
 
+The shell scripts in `exec/TimeAwarePolicy/` call the Python commands in
+`projects/TimeAwarePolicy/`. The stage scripts also supply task-specific training settings.
+
 ~~~text
 .
 ├── envs/                    # Simulation environments and assets
 │   ├── assets/
 │   └── isaacgymenvs/
-├── core/                    # Reusable learning and evaluation implementation
+├── core/                    # Learning algorithms and evaluation
 │   ├── agents/              # Policy architecture and normalization
 │   ├── training/            # Rollouts, PPO/CMDP updates, logging, checkpoints
 │   ├── evaluation/          # Generic evaluator and visualization support
 │   └── common/              # I/O, timing, tensors, and NumPy transforms
 ├── projects/
-│   └── TimeAwarePolicy/     # Project CLIs, protocols, and paper analyses
-│       ├── train.py
-│       ├── eval.py
-│       ├── plot.py
-│       ├── initializer_quality/
-│       ├── evaluation/
-│       ├── experiments/     # Temporal policy comparisons and calibration
-│       └── paper/
+│   └── TimeAwarePolicy/     # Training, evaluation, and plotting
+│       ├── train.py         # Run the policy trainer
+│       ├── eval.py          # Evaluate a checkpoint in simulation or on hardware
+│       ├── plot.py          # Plot saved results
+│       ├── arguments/       # Training and evaluation options
+│       ├── evaluation/      # Policy evaluator and evaluation protocols
+│       ├── experiments/
+│       │   ├── initializer_quality/   # Select starting policies by success rate
+│       │   └── temporal_comparisons/  # Compare clock inputs, calibration, and policies
+│       └── paper/           # Build figures and tables
 │           ├── configs/
 │           └── figures/
-├── exec/TimeAwarePolicy/    # Short, transparent shell entrypoints
+├── exec/TimeAwarePolicy/    # Shell commands
 │   ├── train/
 │   ├── eval/
 │   └── plot/
@@ -236,9 +235,9 @@ bash tests/release/smoke.sh \
 └── requirements-real.txt    # Additional real-robot dependencies
 ~~~
 
-`projects/TimeAwarePolicy/paper/configs/bundled_files.json` verifies only
-files shipped with this repository. The other configurations are used only by
-the supplied paper-result tools. New checkpoints do not need to be added there.
+The [checkpoint manifest](projects/TimeAwarePolicy/paper/configs/bundled_files.json)
+lists the included policies and calibration sets. The other profiles in that
+directory specify inputs for evaluation and plotting.
 
 ## Real robot
 
@@ -253,10 +252,8 @@ pip install -r requirements-real.txt --no-cache-dir
 bash tests/release/check.sh --real-robot
 ~~~
 
-The controller address is deliberately explicit; the public code does not
-embed a lab-specific host. The current controller protocol uses Python object
-serialization for compatibility with the external controller and must only be
-used on a trusted, isolated network. The entrypoint is:
+Set `--controller_ip` to the Franka controller host on a trusted, isolated
+network. The controller exchanges pickled Python objects.
 
 ~~~bash
 bash exec/TimeAwarePolicy/eval/run.sh \

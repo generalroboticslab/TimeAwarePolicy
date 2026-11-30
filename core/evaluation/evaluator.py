@@ -359,9 +359,7 @@ class PolicyEvaluator(EvaluationMetricsMixin):
                     for key in self.eps_metrics.keys():
                         self.eps_metrics[key][:] = 0.
                     
-                    print(f"Start Evaluating: {self.args.target_episodes} Trials | "
-                          f"Goal Speed: {cur_goal_speed} | {dynamic_change_name}: {cur_dynamic_v} | "
-                          f"{self.args.target_success_eps} Success Trials Required")
+                    print(f"Starting evaluation | Goal Speed: {cur_goal_speed} | {dynamic_change_name}: {cur_dynamic_v}")
                     if not warmup_end:
                         print(f"Warmup Episodes: {temp_num_episodes}/{self.args.warmup_episodes}")
                     
@@ -442,7 +440,7 @@ class PolicyEvaluator(EvaluationMetricsMixin):
                                     break
                             
                             if self.args.strict_eval and (valid_env_ids == -1).all():
-                                print(f"All envs have been evaluated, break the loop")
+                                print("All environments completed their scored episode.")
                                 break
                     
                     # Compute and save results
@@ -450,7 +448,7 @@ class PolicyEvaluator(EvaluationMetricsMixin):
                     self.update_speed_time_dict(cur_goal_speed, cur_dynamic_v)
                     machine_time = time.perf_counter() - start_time
                     
-                    print(f"{self.args.target_episodes} Episodes | {num_eps_recorded} Recorded Episodes "
+                    print(f"{num_episodes} Episodes "
                           f"| Success Rate: {self.eps_metrics_avg['eps_success'] * 100:.3f}% "
                           f"| Avg Reward: {self.eps_metrics_avg['eps_r']:.3f} "
                           f"| Avg Time Used: {self.eps_metrics_avg['eps_time']:.3f} "
@@ -460,7 +458,7 @@ class PolicyEvaluator(EvaluationMetricsMixin):
                           + (f"| Avg Eps Instability Cost: {self.eps_metrics_avg['eps_instability_cost']:.3f} +- {self.eps_metrics_std['eps_instability_cost']:.3f} "
                              if self.args.constraint_cost_eval else "") +
                           f"| Avg Max Eps Instability: {self.eps_metrics_avg['eps_max_inst']:.3f} "
-                          f"| Target Thred Instability: {infos['scene_linvel_lim'].item():.3f} "
+                          f"| Instability Threshold: {infos['scene_linvel_lim'].item():.3f} "
                           f"| Avg Manipulation Time: {self.eps_metrics_avg['interaction_time']:.3f} "
                           f"| Time: {machine_time:.3f} | Num of Env: {self.args.num_envs}\n")
                     

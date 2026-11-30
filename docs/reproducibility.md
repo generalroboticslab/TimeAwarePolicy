@@ -27,24 +27,17 @@ gripper-mode change is detected.
 
 ## Task semantics
 
-The public default uses the manuscript's 5 cm end-effector clearance in Cube
-success. Cabinet has no general contact-force failure condition because
-intentional handle grasping produces large contact forces. The Cube clearance
-is serialized in new run configurations.
+Cube success requires 5 cm of end-effector clearance by default. Each run
+records this setting. Cabinet has no general contact-force cutoff because
+grasping the handle produces large forces.
 
 ## Temporal calibration sampling
 
 The 1,000-entry fixed calibration sets supply configuration-specific minimum
-completion times and instability thresholds. Simulation evaluation currently
-samples these set entries with replacement. If a study needs distinct
-physical configurations, generate and calibrate a larger set or implement a
-separately versioned evaluation protocol rather than silently changing the
-denominator.
-
-The versioned stagewise-stability protocol is that separately defined exception. It
-enumerates all 1,000 entries exactly twice per controller and validates exact
-pairing before plotting. Its two controller schedules use the same
-configuration-specific `T_min`, with `T_goal = 2*T_min`.
+completion times and instability thresholds. Fixed-set evaluation samples
+entries with replacement. Paired stage-wise evaluation visits each entry
+twice per controller, uses the same `T_goal = 2*T_min` for each pair, and
+checks the pairing before plotting.
 
 ## Artifact integrity
 
