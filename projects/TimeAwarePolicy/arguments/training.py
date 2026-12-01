@@ -282,8 +282,7 @@ def parse_args(argv=None):
         args.fixed_configs = True
     if args.ratio_range:
         assert args.fixed_configs is True, f"Speed range requires fixed_configs to be True"
-        # Public time-aware horizons at ratio 0.2. Preserve an explicitly
-        # larger value instead of replacing it with the task default.
+        # Minimum episode lengths for the 0.2 time ratio.
         ratio_episode_minimum = {
             "FrankaCubeStack": 2000,
             "FrankaGmPour": 1600,

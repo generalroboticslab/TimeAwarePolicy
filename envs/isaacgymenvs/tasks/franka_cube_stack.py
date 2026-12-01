@@ -325,11 +325,7 @@ class FrankaCubeStack(VecTask):
 
 
     def _update_diff_states(self, real=False):
-        # Update the states that require the computation from both current states and previous states
-        # We do not use the linear velocity from isaacgym directly, since it is not accessible in the real
-        # r2cubeA_linvel = self.vec2frankaBase(self._cubeA_state[:, 7:10])
-        # r2cubeB_linvel = self.vec2frankaBase(self._cubeB_state[:, 7:10])
-
+        # Estimate velocity from successive cube positions in simulation and on hardware.
         states, prev_states = self.get_states_dict(real=real)
 
         r2cubeA_pos = states["cubeA_pos"]
@@ -361,21 +357,6 @@ class FrankaCubeStack(VecTask):
                 "cubeA_linacc_norm": mix_norm(r2cubeA_linacc, dim=-1, keepdim=True),
                 "cubeB_linacc_norm": mix_norm(r2cubeB_linacc, dim=-1, keepdim=True),
             })
-
-        # We use position to compute the linear velocity instead of directly using the linear velocity in isaacgym
-        # r2cubeA_pos = self.states["cubeA_pos"]
-        # r2cubeB_pos = self.states["cubeB_pos"]
-        # prev_r2cubeA_pos = prev_states["cubeA_pos"] if "cubeA_pos" in prev_states else r2cubeA_pos
-        # prev_r2cubeB_pos = prev_states["cubeB_pos"] if "cubeB_pos" in prev_states else r2cubeB_pos
-        # r2cubeA_linvel = (r2cubeA_pos - prev_r2cubeA_pos) / self.ctrl_dt
-        # r2cubeB_linvel = (r2cubeB_pos - prev_r2cubeB_pos) / self.ctrl_dt
-
-        # self.extras.update({
-        #     "cubeA_linvel_finite": r2cubeA_linvel,
-        #     "cubeB_linvel_finite": r2cubeB_linvel,
-        #     "cubeA_linvel_finite_norm": r2cubeA_linvel.norm(dim=-1, keepdim=True),
-        #     "cubeB_linvel_finite_norm": r2cubeB_linvel.norm(dim=-1, keepdim=True),
-        # })
 
 
     def compute_task_reward(self):

@@ -51,12 +51,7 @@ def json_number(value):
 
 
 def load_wandb_histories(campaign_dir: Path):
-    """Return offline W&B histories indexed by display name.
-
-    The console intentionally prints only a compact subset.  Episode timing,
-    curriculum ratio, and multiplier trajectories are persisted in the binary
-    offline W&B stream, so those fields are merged into the console records.
-    """
+    """Read offline W&B metrics by run name and training iteration."""
     histories = {}
     wandb_root = campaign_dir / "wandb" / "wandb"
     for path in sorted(wandb_root.glob("offline-run-*/run-*.wandb")):
@@ -69,8 +64,7 @@ def load_wandb_histories(campaign_dir: Path):
             try:
                 data = store.scan_data()
             except AssertionError:
-                # A live offline run can end in a partially flushed record.
-                # All complete records scanned before it remain usable.
+                # Stop at the last complete record when reading a live run.
                 break
             if data is None:
                 break

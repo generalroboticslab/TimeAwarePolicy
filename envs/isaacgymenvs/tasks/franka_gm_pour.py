@@ -552,7 +552,6 @@ class FrankaGmPour(VecTask):
         if reward_settings["r_force_penalty_scale"] > 0: # reduce computation if not needed
             force_penalty = torch.where(table_contact_forces_norm > self.MAX_CONTACT_FORCE_NORM, table_contact_forces_norm, force_penalty)
 
-        # Failed conditions; We do not add cupB_is_stable since we allow the cupB to move a little bit during manipulation
         violated_conditions = all_gms_missed | ~cupA_is_in_hand | ~cupB_is_stand | ~cupA_is_stand | cupA_hits_cupB | not_continuous_success | \
                               ~is_under_valid_vel(cupA_linvel_norm, self.MAX_VEL_NORM) | ~is_under_valid_vel(cupB_linvel_norm, self.MAX_VEL_NORM) | (self.progress_buf >= self.max_episode_length - 1)
         if self.cur_curri_ratio==1.:

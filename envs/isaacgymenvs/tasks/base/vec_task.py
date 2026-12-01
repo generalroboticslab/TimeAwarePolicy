@@ -1009,7 +1009,7 @@ class VecTask(Env):
                 if self.training:
                     self.cur_dr_params[domain_name][domain_key] = dr_range[0] + init_curri_ratio * (dr_range[1] - dr_range[0])
                 else:
-                    # Evaluation we only apply spatial randomization
+                    # Evaluation varies spatial and controller parameters by default.
                     if self.cfg.get("apply_noise_eval", False) or \
                        domain_name == "spatial" or domain_name == "controller":
                         self.cur_dr_params[domain_name][domain_key] = dr_range[0] + init_curri_ratio * (dr_range[1] - dr_range[0])
@@ -1170,9 +1170,9 @@ class VecTask(Env):
         self.gripper_freq_inv = self.cfg.get("gripper_freq_inv", 10)
         self.gripper_freq = self.control_freq // self.gripper_freq_inv
         assert self.control_freq % self.gripper_freq_inv == 0, \
-            f"Gripper inv must be a multiple of control frequency, but got control: {self.control_freq} and gripper: {self.gripper_freq_inv}"
+            f"Control frequency ({self.control_freq} Hz) must be divisible by gripper_freq_inv ({self.gripper_freq_inv})."
         assert self.gripper_freq <= 2, \
-            f"Gripper frequency must be less than 2Hz, but got {self.gripper_freq}"
+            f"Gripper frequency must be at most 2 Hz. Got {self.gripper_freq} Hz."
         self.ctrl_dt = self.dt * self.control_freq_inv
         
         self.domain_randomization_init()
@@ -1553,9 +1553,8 @@ class VecTask(Env):
     
 
     def filter_env_ids(self, env_ids, config_index):
-        # filter the env_ids that not reach the save_threshold
+        # Move to a new configuration when successes or failures reach the recording threshold.
         if self.is_ready_to_record(env_ids):
-            # Some envs might keep failing, we need to reset them
             failed_env_ids = (self.reset_buf * (1 - self.success_buf)).nonzero(as_tuple=False).squeeze(-1)
             self.failure_counts[failed_env_ids] += 1
             failed_too_many_idx = self.failure_counts[env_ids] >= self.save_threshold
@@ -2104,7 +2103,7 @@ class VecTask(Env):
 
             focus_linvel_norm = self.states["sce_linvel"].flatten()
             focus_linacc_norm = self.states["sce_linacc"].flatten()
-            if cfg.get("vel_match", False): # change scene_linvel_sum to scene_linvel_sum
+            if cfg.get("vel_match", False):
                 limit = self.transition_threshold if self.use_staged_ctrl else self.linvel_max_gt
                 scene_linvel_sum = torch.clamp(focus_linvel_norm - limit, min=0.)
             else:
@@ -2115,7 +2114,7 @@ class VecTask(Env):
             scene_linacc_reward = -focus_linacc_norm
             cost[:, 1] = scene_linvel_sum
 
-            # Stage control we only record the stabe stage
+            # Under stage-wise control, accumulate motion during stable stages.
             recording_env_ids = self.all_env_ids if not self.use_staged_ctrl else \
                 torch.where(self.transition_stable)[0]
             accm_instability[recording_env_ids] += focus_linvel_norm[recording_env_ids]
@@ -3209,7 +3208,6 @@ class VecTask(Env):
         """
         num_resets = len(env_ids)
         sampled_cube_state = template_cube_state.repeat(num_resets, 1)
-        # We just directly sample
         sampled_cube_state[:, :2] = sampled_cube_state[:, :2] + \
                                     2.0 * noise_scale * (
                                     torch.rand(num_resets, 2, device=self.device) - 0.5)

@@ -65,9 +65,8 @@ bash exec/TimeAwarePolicy/eval/run.sh \
   --goal_time 10
 ~~~
 
-`--not_move` suppresses command publication, but it still starts the camera,
-connects to the state stream, constructs the simulator, and executes policy
-inference. `--par_configs_eval true` loads the time-aware checkpoint's matching
+With `--not_move`, the camera, state stream, simulator, and policy run with
+command publication disabled. `--par_configs_eval true` loads the time-aware checkpoint's matching
 temporal calibration set. Inspect estimated poses and generated commands
 before removing `--not_move`.
 

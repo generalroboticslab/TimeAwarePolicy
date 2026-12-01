@@ -9,8 +9,8 @@ bash exec/TimeAwarePolicy/eval/run.sh \
   --checkpoint CHECKPOINT --index_episode best_rew
 ~~~
 
-Strict mode gives every environment one rollout and then removes it from the
-active set. The reported denominator is therefore exactly 2,000.
+Strict mode scores one rollout per environment, for a total of 2,000 rollouts
+per condition in this example.
 
 For a time-aware policy evaluated over the saved temporal calibration set:
 

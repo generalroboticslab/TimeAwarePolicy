@@ -14,11 +14,7 @@ from core.evaluation.metrics import EvaluationMetricsMixin
 
 
 class PolicyEvaluator(EvaluationMetricsMixin):
-    """Evaluate trained policies in vectorized simulation.
-
-    Project-specific metric and real-robot mixins are composed by the public
-    project entrypoint rather than imported into this reusable module.
-    """
+    """Evaluate trained policies in vectorized simulation."""
     
     def __init__(self, args):
         self.args = args

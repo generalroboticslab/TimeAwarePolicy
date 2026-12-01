@@ -39,8 +39,7 @@ Initial-policy training starts the domain-randomization curriculum at ratio 0.
 After ten qualifying records above 90% rolling success, it expands the ratio
 by 0.03. Once rolling success first reaches 90% while the ratio is still 0,
 the command above saves an **unlabeled** candidate immediately and every five
-accepted updates thereafter. Rejected updates do not need another snapshot
-because they do not change the policy.
+accepted updates thereafter.
 
 After training, preview the held-out evaluation commands and then execute them:
 
@@ -57,8 +56,7 @@ bash exec/TimeAwarePolicy/train/initializer_quality.sh \
   --execute
 ~~~
 
-The first command is a dry-run: it prints the strict-evaluation commands
-without launching them. `--execute` runs the evaluations and creates
+The first command prints the evaluation commands. The second runs them and creates
 `INITIALIZER_SET`, a folder containing the selected Q40/Q60/Q80/Q95
 checkpoints and their measured-success metadata. This initializer checkpoint
 set is separate from the temporal calibration set created after student

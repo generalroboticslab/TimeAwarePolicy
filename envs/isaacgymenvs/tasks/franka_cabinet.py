@@ -181,7 +181,7 @@ class FrankaCabinet(VecTask):
                                           cabinet_start_pose.r.x, cabinet_start_pose.r.y, cabinet_start_pose.r.z, cabinet_start_pose.r.w,
                                           0.0, 0.0, 0.0, 0.0, 0.0, 0.0], device=self.device)
         init_distance = cabinet_start_pose.p.x - franka_start_pose.p.x
-        assert 0.8 < init_distance < 1.2 , f"The distance between the cabinet and the franka should between [0.5, 1.2], but get {init_distance}."
+        assert 0.8 < init_distance < 1.2, f"Initial cabinet-to-arm x separation must be in (0.8, 1.2) m. Got {init_distance} m."
 
         # compute aggregate size
         num_franka_bodies = self.gym.get_asset_rigid_body_count(franka_asset)
@@ -377,12 +377,8 @@ class FrankaCabinet(VecTask):
 
 
     def _update_diff_states(self, real=False):
-        # Update previous states to compute acceleration
-        # r2drawer_linvel = self.vec2frankaBase(self._drawer_state[:, 7:10])
-        # r2drawer_angvel = self.vec2frankaBase(self._drawer_state[:, 10:13])
-
         states, prev_states = self.get_states_dict(real=real)
-        # We use position to compute the linear velocity instead of directly using the linear velocity in isaacgym
+        # Estimate drawer velocity from successive handle positions.
         r2drawerHandle_pos = states["drawer_handle_pos"]
         prev_r2drawerHandle_pos = prev_states["drawer_handle_pos"] if "drawer_handle_pos" in prev_states else r2drawerHandle_pos
         r2drawer_linvel = (r2drawerHandle_pos - prev_r2drawerHandle_pos) / self.ctrl_dt

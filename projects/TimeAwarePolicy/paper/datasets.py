@@ -160,7 +160,7 @@ def select_time_optimal(
                     "horizon": (
                         "finite" if campaign == "additive15" else "infinite"
                     ),
-                    "replication_class": "curated_real_historical_run",
+                    "replication_class": "selected_run",
                     "completion_metric": (
                         "direct success-conditioned training logger"
                     ),
@@ -231,7 +231,7 @@ def select_cmdp(
             classification = (
                 "same_campaign_seed_replication"
                 if method == "cpo"
-                else "curated_real_historical_run"
+                else "selected_run"
             )
             add(campaign, "gmpour", method, seed, classification)
 

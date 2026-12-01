@@ -19,15 +19,24 @@ trained policies, and code for real-robot deployment.
 - Python 3.8
 - At least 16 GB GPU memory for the default 16,384-environment training setup
 
-Isaac Gym Preview 4 is bundled under the isaacgym directory. Consult
-isaacgym/docs/index.html for NVIDIA's runtime and driver requirements.
-
 ## Installation
+
+The GitHub checkout includes Isaac Gym Preview 4. Clone it and enter the project folder.
 
 ~~~bash
 git clone https://github.com/generalroboticslab/TimeAwarePolicy.git
 cd TimeAwarePolicy
+~~~
 
+For a Zenodo download, unzip the project and enter `TimeAwarePolicy/`.
+Download **Isaac Gym Preview 4** for Ubuntu Linux from the
+[NVIDIA download archive](https://developer.nvidia.com/isaac-gym/download).
+Extract the SDK and copy its entire `isaacgym/` folder next to `requirements.txt`.
+
+From the project folder, check the SDK path and install the dependencies.
+
+~~~bash
+ls isaacgym/python/setup.py
 conda create -n timeaware python=3.8
 conda activate timeaware
 export LD_LIBRARY_PATH="$CONDA_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -98,8 +107,7 @@ For the bundled policies and the settings used in evaluation, see the
 
 ### Validation experiments
 
-The optional studies below use task-specific settings from the saved run
-configurations. Set the shell variables shown in each command before running it.
+Use the saved settings for each task and set the shell variables in the examples below.
 
 #### Initializer-quality sensitivity
 
